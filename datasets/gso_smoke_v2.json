@@ -1,0 +1,23 @@
+{
+  "dataset": "Google Scanned Objects (GSO) \u2014 Smoke 6",
+  "source": "huggingface.co/datasets/suvadityamuk/google-scanned-objects-raw",
+  "version": "2.0",
+  "count": 6,
+  "selection_criteria": "Fast 6-object multi-regime verification subset of gso_eval_v2_clean.json covering sculpted creature (Dino_3), oblique footwear (ASICS), perforated concave shell (Orchid_Pot), white-on-white mask stress (Teapot_White), specular metallic delighting stress (2Slice_Toaster), and articulated multi-color character (Rocket_Raccoon).",
+  "regimes": {
+    "Dino_3": "core_clean",
+    "ASICS_GELLinksmaster_WhiteCoffeeSand": "core_clean",
+    "Down_To_Earth_Orchid_Pot_Ceramic_Red": "stress_concave_thin",
+    "Threshold_Porcelain_Teapot_White": "stress_white_albedo",
+    "Black_and_Decker_TR3500SD_2Slice_Toaster": "stress_specular_metallic",
+    "Guardians_of_the_Galaxy_Galactic_Battlers_Rocket_Raccoon_Figure": "core_clean"
+  },
+  "object_ids": [
+    "Dino_3",
+    "ASICS_GELLinksmaster_WhiteCoffeeSand",
+    "Down_To_Earth_Orchid_Pot_Ceramic_Red",
+    "Threshold_Porcelain_Teapot_White",
+    "Black_and_Decker_TR3500SD_2Slice_Toaster",
+    "Guardians_of_the_Galaxy_Galactic_Battlers_Rocket_Raccoon_Figure"
+  ]
+}
