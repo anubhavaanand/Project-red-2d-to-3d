@@ -1277,6 +1277,37 @@ class BenchmarkRunner:
     def get_results_df(self) -> pd.DataFrame:
         return pd.DataFrame(self.results)
 
+    # EVAL-28: downstream scripts assume these columns exist. A row missing one
+    # silently produces a DataFrame without it, so validate before returning.
+    REQUIRED_ROW_COLUMNS = (
+        "engine",
+        "sample_id",
+        "latency_s",
+        "vram_peak_gb",
+        "vram_reserved_gb",
+        "chamfer_distance",
+        "f_score_0.1",
+        "f_score_0.2",
+        "f_score_0.5",
+        "psnr",
+        "lpips",
+    )
+    # A failed row carries only these keys; anything else is a success row.
+    ERROR_ROW_COLUMNS = ("engine", "sample_id", "error")
+
+    def validate_results(self) -> None:
+        """Raise if any result row does not match the expected schema."""
+        for i, row in enumerate(self.results):
+            keys = set(row)
+            if "error" in keys:
+                missing = set(self.ERROR_ROW_COLUMNS) - keys
+                if missing:
+                    raise ValueError(f"result row {i} (error) missing columns: {sorted(missing)}")
+                continue
+            missing = set(self.REQUIRED_ROW_COLUMNS) - keys
+            if missing:
+                raise ValueError(f"result row {i} missing columns: {sorted(missing)}")
+
     def get_summary_df(self) -> pd.DataFrame:
         df = self.get_results_df()
         if df.empty:
@@ -1298,6 +1329,9 @@ class BenchmarkRunner:
         return df.groupby("engine")[existing].agg(["mean", "std"]).round(4)
 
     def save_results(self, filename: str = "benchmark_results.json") -> Path:
+        # EVAL-28: validate the schema before writing so a malformed row fails
+        # loudly here rather than in a downstream script.
+        self.validate_results()
         out_path = Path(filename) if Path(filename).is_absolute() else (self.output_dir / filename)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with open(out_path, "w") as f:
