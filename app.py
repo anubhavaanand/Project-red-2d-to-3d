@@ -487,7 +487,7 @@ def build_ui() -> gr.Blocks:
 
 ### 📄 Paper
 This app is the production demo for:  
-*Triplanes, Gaussians, or Structured Latents? A Comparative Evaluation of Feed-Forward Paradigms for Single-Image 3D Reconstruction*
+*Image-to-3D Unified Benchmark* (Anand, 2026) — see `CITATION.cff` for the canonical title and citation.
         """)
 
     return demo
