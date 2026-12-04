@@ -57,7 +57,7 @@ Seed is fixed at **42** (matches the project's existing seed convention).
     "fill": 0, "final": 0,
     "dropped_validation": 0, "dropped_sampling": 0, "forced_dropped_invalid": 0
   },
-  "objects": ["<sorted object ids>"]
+  "object_ids": ["<sorted object ids>"]
 }
 ```
 

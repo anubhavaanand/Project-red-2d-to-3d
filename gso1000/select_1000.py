@@ -181,7 +181,7 @@ def main() -> None:
             f"fill=Random({args.seed}) sample of remaining valid"
         ),
         "counts": stats,
-        "objects": manifest,
+        "object_ids": manifest,
         # DATA-03: a preview is a dry run. counts.validated_ok equals the pool
         # size because nothing was validated, which reads like a real result.
         # Say so in the artefact itself.
