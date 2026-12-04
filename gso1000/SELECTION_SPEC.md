@@ -9,9 +9,12 @@ mirror used throughout the benchmark. Extends the existing 10-object canonical r
 - Source: HF mirror `suvadityamuk/google-scanned-objects-raw` (flat layout, one ZIP per object).
 - Pool size: **1046 objects**.
 - In-repo inventory: `gso_catalog.txt` (1049 lines = 3 header comments + 1046 IDs).
-- Verified **2026-10-22**: `gso_catalog.txt` set == live HF API sibling list (set-equal; only
-  sort collation differs). Re-verify with:
-  `curl -s https://huggingface.co/api/datasets/suvadityamuk/google-scanned-objects-raw | python3 -c "..."` (see git history of this spec for the one-liner) or diff against a fresh tree listing.
+- `catalog_verified_date` in the manifest is a checked fact, not a constant: it is
+  written from the validation report's `checked_at` field in final mode, and omitted
+  entirely in preview mode (no validation happened). Re-verify against the live mirror
+  with:
+  `curl -s https://huggingface.co/api/datasets/suvadityamuk/google-scanned-objects-raw | python3 -c "..."`
+  (see git history of this spec for the one-liner) or diff against a fresh tree listing.
 - Note: 5 IDs contain spaces (`Cardboard box`, `Door handle`, `Hinged door`, `Plastic Cup`,
   `Standard Toilet`). Safe for pathlib/JSON; never pass unquoted through shell.
 
@@ -48,7 +51,7 @@ Seed is fixed at **42** (matches the project's existing seed convention).
 {
   "schema": "gso1000-manifest/v1",
   "source": "suvadityamuk/google-scanned-objects-raw",
-  "catalog_verified_date": "2026-10-22",
+  "catalog_verified_date": "<ISO date from validation report; omitted in preview mode>",
   "seed": 42,
   "target": 1000,
   "selection_rule": "forced=handpicked_100 (incl. CANONICAL_10) if valid; fill=Random(42) sample of remaining valid",
