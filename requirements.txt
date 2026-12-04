@@ -10,7 +10,10 @@ scikit-image==0.22.0
 
 # 3D / mesh
 trimesh==4.4.1
-open3d==0.18.0
+# PKG-08: open3d is not imported anywhere in src/ or scripts/. The Kaggle kernels
+# install it themselves (see kaggle/batch2 and kaggle/verify "!pip install ... open3d"),
+# so it is not a dependency of the benchmark itself. Left out to keep installs and
+# CI lean; add it back only if you add a code path that imports it.
 scipy==1.12.0
 pyrender==0.1.45
 

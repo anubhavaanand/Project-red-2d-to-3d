@@ -45,7 +45,7 @@ dependencies = [
 #   .[engines]   CPU inference stack (torch + engine-side third-party deps)
 #   .[app]       Gradio demo (engines + gradio)
 #   .[api]       FastAPI server (engines + fastapi/uvicorn)
-#   .[notebooks] Kaggle/Colab kernel glue (engines + pandas/matplotlib)
+#   .[notebooks] Kaggle/Colab kernel glue (engines + pandas/matplotlib/open3d)
 #   .[sf3d]      SF3D prerequisites (engines + xatlas/jaxtyping/trimesh)
 #   .[dev]       lint/test/security tooling
 #   .[all]       every group above
@@ -111,6 +111,10 @@ notebooks = [
     "image-to-3d-benchmark[engines]",
     "matplotlib>=3.7,<4.0",
     "pandas>=2.0,<3.0",
+    # PKG-08: open3d is imported only by the Kaggle kernels, never by src/ or
+    # scripts/. Keeping it out of the core/engines extras avoids a ~400 MB
+    # install for everyone; it lives here for the notebook workflow.
+    "open3d>=0.18,<0.20",
 ]
 # PKG-11: SF3D is implemented (src/engines/sf3d_engine.py) but its CUDA
 # extensions (custom_rasterizer, texture) cannot be pip-installed. The extra
