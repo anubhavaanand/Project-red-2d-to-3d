@@ -38,6 +38,14 @@ OutputFormat = Literal["mesh", "gaussian"]
 
 # Rx(-90): TRELLIS's Blender Z-up -> OpenGL Y-up, matching the mesh path.
 _RX_NEG90 = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]], dtype=np.float32)
+_SH_C0 = 0.28209479177387814
+
+
+def _sh_dc_to_rgb(sh_dc: np.ndarray) -> np.ndarray:
+    """Convert degree-0 spherical harmonic DC coefficients to display RGB in [0, 1]."""
+    arr = np.asarray(sh_dc, dtype=np.float32)
+    return np.clip(arr * _SH_C0 + 0.5, 0.0, 1.0)
+
 
 # ENG-25: opt in with TRELLIS_ROTATE_GAUSSIANS=1 to put the Gaussian cloud in
 # the same OpenGL Y-up frame as the mesh. Default False preserves the legacy
@@ -109,6 +117,8 @@ class TrellisEngine(AbstractEngine):
         slat_cfg_strength: float = 3.0,
         cfg_strength: float | None = None,
         staged_offload: bool = True,
+        bake_uv_texture: bool = False,
+        texture_size: int = 1024,
     ):
         self.device = device
         self.dev = torch.device(device if ":" in device else f"{device}:0")
@@ -124,6 +134,8 @@ class TrellisEngine(AbstractEngine):
         self.sparse_cfg_strength = float(sparse_cfg_strength)
         self.slat_cfg_strength = float(slat_cfg_strength)
         self.staged_offload = staged_offload
+        self.bake_uv_texture = bake_uv_texture
+        self.texture_size = int(texture_size)
         self.pipeline = None
 
     def _ensure_trellis_imports(self) -> None:
@@ -175,7 +187,11 @@ class TrellisEngine(AbstractEngine):
 
         if self.staged_offload:
             for name, mod in pipe.models.items():
-                target = "cpu" if name in ("slat_decoder_gs", "slat_decoder_rf") else self.dev
+                target = (
+                    "cpu"
+                    if name in ("slat_decoder_gs", "slat_decoder_rf", "slat_decoder_mesh")
+                    else self.dev
+                )
                 mod.to(target)
             self.pipeline = pipe
         else:
@@ -200,6 +216,13 @@ class TrellisEngine(AbstractEngine):
             if fg.any():
                 arr[..., 3] = fg.astype(np.uint8) * 255
                 rgba = Image.fromarray(arr, mode="RGBA")
+        elif not (arr[..., 3] > 204).any() and (arr[..., 3] > 10).any():
+            # Issue #393: TRELLIS preprocess_image() thresholds alpha > 0.8*255 (204)
+            # and raises ValueError on soft mattes whose alpha peaks <= 204.
+            arr[..., 3] = np.where(arr[..., 3] > 10, 255, 0).astype(np.uint8)
+        # Issue #393: TRELLIS expects black/zero RGB in transparent regions rather than white fringes.
+        arr[arr[..., 3] <= 10, :3] = 0
+        rgba = Image.fromarray(arr, mode="RGBA")
 
         t0 = time.perf_counter()
         decode_mode = self.output_format
@@ -244,6 +267,8 @@ class TrellisEngine(AbstractEngine):
             # OOM again, and the original error would be masked.
             keep_on_cpu: set = set()
             try:
+                if "slat_decoder_mesh" in p.models:
+                    p.models["slat_decoder_mesh"].to(self.dev)
                 out_mesh = p.models["slat_decoder_mesh"](slat)
                 outputs = {"mesh": out_mesh}
                 if "slat_decoder_gs" in p.models:
@@ -286,10 +311,15 @@ class TrellisEngine(AbstractEngine):
                         p.models[n].to(self.dev)
                 free_cuda_cache()
         else:
+            run_formats = (
+                ["mesh", "gaussian"]
+                if (self.bake_uv_texture and self.output_format == "mesh")
+                else [self.output_format]
+            )
             outputs = p.run(
                 rgba,
                 seed=42,
-                formats=[self.output_format],
+                formats=run_formats,
                 sparse_structure_sampler_params={
                     "steps": self.sparse_steps,
                     "cfg_strength": self.sparse_cfg_strength,
@@ -313,6 +343,7 @@ class TrellisEngine(AbstractEngine):
             "sparse_steps": self.sparse_steps,
             "sparse_cfg_strength": self.sparse_cfg_strength,
             "slat_cfg_strength": self.slat_cfg_strength,
+            "bake_uv_texture": self.bake_uv_texture,
         }
 
         if decode_mode == "mesh":
@@ -323,55 +354,91 @@ class TrellisEngine(AbstractEngine):
                 raise TrellisOutputError(
                     f"TRELLIS returned no 'mesh' entry (keys: {sorted(outputs)})"
                 )
-            verts_raw = raw.vertices.detach().cpu().numpy().astype(np.float32)
-            faces = raw.faces.detach().cpu().numpy().astype(np.int32)
 
+            uv_coords = None
+            texture_map = None
+            verts = None
+            faces = None
             vcols = None
-            attrs = getattr(raw, "vertex_attrs", None)
-            if attrs is not None:
-                try:
-                    # ENG-23: detect the decoder's colour range instead of
-                    # assuming [0, 1], and record what was found.
-                    vcols, color_range = _normalize_vertex_colors(attrs.detach().cpu().numpy())
-                    metadata["vertex_color_range"] = color_range
-                except Exception as ce:
-                    print(f"[TRELLIS] vertex color warning: {ce}")
 
-            # Transfer high-fidelity appearance colors from SLatGaussianDecoder in the shared
-            # pre-rotated [-0.5, 0.5]^3 coordinate frame via opacity-weighted 3D k-NN.
-            if out_gs_color is not None and len(out_gs_color) > 0 and len(verts_raw) > 0:
+            if self.bake_uv_texture and out_gs_color is not None and len(out_gs_color) > 0:
                 try:
-                    from scipy.spatial import cKDTree
+                    from trellis.utils import postprocessing_utils
 
-                    gs0 = out_gs_color[0]
-                    gs_xyz = gs0.get_xyz.detach().cpu().numpy().astype(np.float32)
-                    gs_opa = gs0.get_opacity.detach().cpu().numpy().astype(np.float32).reshape(-1)
-                    # Store raw SH DC (consistent with PLY exporter convention)
-                    gs_rgb = np.clip(
-                        gs0._features_dc.detach().cpu().numpy().astype(np.float32)[:, 0, :3],
-                        -1.0,
-                        1.0,
+                    glb_mesh = postprocessing_utils.to_glb(
+                        out_gs_color[0],
+                        raw,
+                        simplify=0.95,
+                        fill_holes=True,
+                        texture_size=self.texture_size,
+                        verbose=False,
                     )
-                    mask = gs_opa > 0.10
-                    if int(mask.sum()) >= 64:
-                        gs_xyz, gs_opa, gs_rgb = gs_xyz[mask], gs_opa[mask], gs_rgb[mask]
-                    tree = cKDTree(gs_xyz)
-                    k = min(8, len(gs_xyz))
-                    dists, idx = tree.query(verts_raw, k=k)
-                    if k == 1 or idx.ndim == 1:
-                        gs_vcols = gs_rgb[idx]
-                    else:
-                        w = (gs_opa[idx] ** 2) / (dists**2 + 1e-6)
-                        w /= w.sum(axis=1, keepdims=True)
-                        gs_vcols = (gs_rgb[idx] * w[..., None]).sum(axis=1).astype(np.float32)
-                    vcols = np.clip(gs_vcols, 0.0, 1.0).astype(np.float32)
-                except Exception as gce:
-                    print(f"[TRELLIS] GS color transfer warning: {gce}")
+                    verts = np.asarray(glb_mesh.vertices, dtype=np.float32)
+                    faces = np.asarray(glb_mesh.faces, dtype=np.int32)
+                    uv_coords = np.asarray(glb_mesh.visual.uv, dtype=np.float32)
+                    mat = getattr(glb_mesh.visual, "material", None)
+                    texture_map = getattr(mat, "baseColorTexture", None)
+                    metadata["baked_uv_texture"] = True
+                except Exception as bake_err:
+                    print(f"[TRELLIS] to_glb UV baking fallback ({bake_err})")
+                    verts = None
+                    uv_coords = None
+                    texture_map = None
+                    metadata["baked_uv_texture"] = False
 
-            # Convert Blender Z-up (x, y, z) -> OpenGL Y-up (x, z, -y) via Rx(-90)
-            verts = verts_raw @ _RX_NEG90.T
+            if verts is None:
+                verts_raw = raw.vertices.detach().cpu().numpy().astype(np.float32)
+                faces = raw.faces.detach().cpu().numpy().astype(np.int32)
 
-            mesh = Mesh3D(vertices=verts, faces=faces, vertex_colors=vcols)
+                attrs = getattr(raw, "vertex_attrs", None)
+                if attrs is not None:
+                    try:
+                        # ENG-23: detect the decoder's colour range instead of
+                        # assuming [0, 1], and record what was found.
+                        vcols, color_range = _normalize_vertex_colors(attrs.detach().cpu().numpy())
+                        metadata["vertex_color_range"] = color_range
+                    except Exception as ce:
+                        print(f"[TRELLIS] vertex color warning: {ce}")
+
+                # Transfer high-fidelity appearance colors from SLatGaussianDecoder in the shared
+                # pre-rotated [-0.5, 0.5]^3 coordinate frame via opacity-weighted 3D k-NN.
+                if out_gs_color is not None and len(out_gs_color) > 0 and len(verts_raw) > 0:
+                    try:
+                        from scipy.spatial import cKDTree
+
+                        gs0 = out_gs_color[0]
+                        gs_xyz = gs0.get_xyz.detach().cpu().numpy().astype(np.float32)
+                        gs_opa = (
+                            gs0.get_opacity.detach().cpu().numpy().astype(np.float32).reshape(-1)
+                        )
+                        # Convert degree-0 SH DC coefficients to display RGB in [0, 1]
+                        gs_rgb = _sh_dc_to_rgb(gs0._features_dc.detach().cpu().numpy()[:, 0, :3])
+                        mask = gs_opa > 0.10
+                        if int(mask.sum()) >= 64:
+                            gs_xyz, gs_opa, gs_rgb = gs_xyz[mask], gs_opa[mask], gs_rgb[mask]
+                        tree = cKDTree(gs_xyz)
+                        k = min(8, len(gs_xyz))
+                        dists, idx = tree.query(verts_raw, k=k)
+                        if k == 1 or idx.ndim == 1:
+                            gs_vcols = gs_rgb[idx]
+                        else:
+                            w = (gs_opa[idx] ** 2) / (dists**2 + 1e-6)
+                            w /= w.sum(axis=1, keepdims=True)
+                            gs_vcols = (gs_rgb[idx] * w[..., None]).sum(axis=1).astype(np.float32)
+                        vcols = np.clip(gs_vcols, 0.0, 1.0).astype(np.float32)
+                    except Exception as gce:
+                        print(f"[TRELLIS] GS color transfer warning: {gce}")
+
+                # Convert Blender Z-up (x, y, z) -> OpenGL Y-up (x, z, -y) via Rx(-90)
+                verts = verts_raw @ _RX_NEG90.T
+
+            mesh = Mesh3D(
+                vertices=verts,
+                faces=faces,
+                vertex_colors=vcols,
+                uv_coords=uv_coords,
+                texture_map=texture_map,
+            )
             # ENG-42: validate at the source rather than in export/rendering.
             mesh.validate()
             metadata.update(
@@ -379,6 +446,7 @@ class TrellisEngine(AbstractEngine):
                     "vertex_count": len(mesh.vertices),
                     "face_count": len(mesh.faces),
                     "has_vertex_colors": vcols is not None,
+                    "has_uv_texture": uv_coords is not None and texture_map is not None,
                 }
             )
             free_cuda_cache()
@@ -398,6 +466,8 @@ class TrellisEngine(AbstractEngine):
             rotations=gs.get_rotation.detach().cpu().numpy().astype(np.float32),
             opacities=gs.get_opacity.detach().cpu().numpy().astype(np.float32),
             sh_coeffs=gs.get_features[:, 0, :3].detach().cpu().numpy().astype(np.float32),
+            scale_convention="linear",
+            opacity_convention="linear",
         )
         metadata.update({"gaussian_count": len(gaussians.positions)})
         # ENG-42: validate at the source rather than in export/rendering.
@@ -421,5 +491,6 @@ class TrellisEngine(AbstractEngine):
             "name": "TRELLIS",
             "paper": "arXiv:2412.01506",
             "hf_repo": "microsoft/TRELLIS-image-large",
+            "canonical_bounds": "[-0.5, 0.5]^3",
             "output_formats": ["mesh (FlexiCubes @ 256^3)", "gaussian (SLAT)"],
         }

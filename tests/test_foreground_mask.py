@@ -88,6 +88,16 @@ class TestDeriveForegroundMask:
         img = np.full((32, 48, 3), 255, np.uint8)
         assert derive_foreground_mask(img).shape == (32, 48)
 
+    def test_enclosed_white_object_is_not_erased(self):
+        """Issue #383: white objects enclosed by edge pixels stay foreground."""
+        img = np.full((64, 64, 3), 255, np.uint8)
+        # 2px dark rim around a pure-white [255, 255, 255] ceramic body
+        img[16:48, 16:48] = 180
+        img[18:46, 18:46] = 255
+        mask = derive_foreground_mask(img)
+        assert mask[32, 32]
+        assert not mask[5, 5]
+
 
 class TestWiredIntoEngines:
     @pytest.mark.parametrize(

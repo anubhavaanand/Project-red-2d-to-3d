@@ -9,12 +9,24 @@ from ..model_weights import asset, ensure
 
 
 class BackgroundRemover:
-    def __init__(self, model_name: str = "isnet-general-use"):
+    def __init__(
+        self,
+        model_name: str = "isnet-general-use",
+        backend: str = "rembg",
+    ):
         self.model_name = model_name
-        # SEC-12: verify the segmentation weights against a pinned SHA-256 before
-        # handing them to rembg, so a substituted CDN cannot silently change masks.
-        ensure(asset(f"{model_name}.onnx"))
-        self.session = rembg.new_session(self.model_name)
+        self.backend = backend
+        self.session = None
+        if backend == "transparent_background":
+            # Issue #387: optional parity with SPAR3D official run.py matting
+            from transparent_background import Remover
+
+            self.session = Remover()
+        else:
+            # SEC-12: verify the segmentation weights against a pinned SHA-256 before
+            # handing them to rembg, so a substituted CDN cannot silently change masks.
+            ensure(asset(f"{model_name}.onnx"))
+            self.session = rembg.new_session(self.model_name)
 
     def remove(self, image: Image.Image) -> Image.Image:
         orig_rgba = image.convert("RGBA")
@@ -27,7 +39,10 @@ class BackgroundRemover:
             orig_arr[orig_arr[..., 3] < 10, :3] = 255
             return Image.fromarray(orig_arr, mode="RGBA")
 
-        rgba = rembg.remove(orig_rgba, session=self.session).convert("RGBA")
+        if self.backend == "transparent_background":
+            rgba = self.session.process(orig_rgba.convert("RGB"), type="rgba").convert("RGBA")
+        else:
+            rgba = rembg.remove(orig_rgba, session=self.session).convert("RGBA")
         arr = np.array(rgba)
 
         # Only strip pure-white (>252) pixels that are connected to the 4 image corners

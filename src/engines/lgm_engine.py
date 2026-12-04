@@ -13,9 +13,12 @@ Fixes applied from repo_2_lgm.txt & repo_1_triposr.txt audit:
 
 from __future__ import annotations
 
+import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -99,6 +102,7 @@ class LGMEngine(AbstractEngine):
         min_foreground_points: int = DEFAULT_MIN_FOREGROUND_POINTS,
         iso_percentile: float = 48.0,
         fixed_iso_level: float | None = None,
+        mesh_method: Literal["proxy_mc", "convert_nerf_uv"] = "proxy_mc",
     ):
         self.device = device
         self.mv_guidance_scale = mv_guidance_scale
@@ -114,29 +118,32 @@ class LGMEngine(AbstractEngine):
         # ENG-18: per-object percentile (legacy default) or a fixed iso level.
         self.iso_percentile = float(iso_percentile)
         self.fixed_iso_level = None if fixed_iso_level is None else float(fixed_iso_level)
+        self.mesh_method = mesh_method
         self.iso_rule = None
         self.last_opacity_threshold = None
         self.model = None
         self.mv_pipeline = None
         self.rays_embeddings = None
         self.opt = None
+        self._lgm_dir: Path | None = None
 
     def _ensure_lgm_imports(self) -> None:
         # SEC-16: append (never prepend) so a planted module in a
         # world-writable clone dir cannot shadow a real dependency.
         for repo_name in ("LGM", "mvdream"):
-            extend_sys_path(
-                *[
-                    c
-                    for c in [
-                        Path(f"/tmp/{repo_name}"),
-                        Path(f"/kaggle/working/{repo_name}"),
-                        Path(__file__).resolve().parents[2] / repo_name,
-                        Path(__file__).resolve().parents[3] / repo_name,
-                    ]
-                    if c.is_dir()
+            candidates = [
+                c
+                for c in [
+                    Path(f"/tmp/{repo_name}"),
+                    Path(f"/kaggle/working/{repo_name}"),
+                    Path(__file__).resolve().parents[2] / repo_name,
+                    Path(__file__).resolve().parents[3] / repo_name,
                 ]
-            )
+                if c.is_dir()
+            ]
+            if repo_name == "LGM" and candidates and self._lgm_dir is None:
+                self._lgm_dir = candidates[0]
+            extend_sys_path(*candidates)
 
     def load_model(self) -> None:
         # SEC-15: the xformers shim is scoped to this block and removed on exit,
@@ -155,6 +162,8 @@ class LGMEngine(AbstractEngine):
 
             print("[LGM] Loading U-Net from ashawkey/LGM …")
             self.opt = config_defaults["big"] if self.big else Options()
+            # Inference does not compute training LPIPS loss; avoid loading ~550 MB VGG-16 weights.
+            self.opt.lambda_lpips = 0.0
             self.model = LGM(self.opt)
             ckpt_path = hf_hub_download(
                 repo_id="ashawkey/LGM",
@@ -200,7 +209,9 @@ class LGMEngine(AbstractEngine):
             torch_dtype=torch.float16,
         ).to(self.device)
         self.mv_pipeline.scheduler = DDIMScheduler.from_config(self.mv_pipeline.scheduler.config)
-        self.rays_embeddings = self.model.prepare_default_rays(self.device)
+        self.rays_embeddings = self.model.prepare_default_rays(
+            self.device, elevation=self.elevation
+        )
 
         print("[LGM] Model loaded.")
 
@@ -291,6 +302,9 @@ class LGMEngine(AbstractEngine):
             rotations=rot,
             opacities=opa,
             sh_coeffs=rgb,
+            sh_convention="rgb",
+            scale_convention="linear",
+            opacity_convention="linear",
         )
         # ENG-42: validate at the source rather than in export/rendering.
         gaussians_out.validate()
@@ -300,7 +314,10 @@ class LGMEngine(AbstractEngine):
         mesh_error = None
         if extract_mesh:
             try:
-                mesh_out = self._gaussians_to_mesh(gaussians_out)
+                if self.mesh_method == "convert_nerf_uv":
+                    mesh_out = self._convert_nerf_uv_mesh(gaussians_out)
+                else:
+                    mesh_out = self._gaussians_to_mesh(gaussians_out)
             except LgmMeshExtractionError as e:
                 mesh_out = None
                 mesh_error = str(e)
@@ -316,6 +333,8 @@ class LGMEngine(AbstractEngine):
             mesh=mesh_out,
             metadata={
                 "engine": "LGM",
+                "mesh_method": self.mesh_method,
+                "elevation": self.elevation,
                 "latency_s": round(latency, 3),
                 "latency_mv_s": round(t_mv - t0, 3),
                 "latency_unet_s": round(t_unet - t_mv, 3),
@@ -482,6 +501,121 @@ class LGMEngine(AbstractEngine):
                 f"LGM mesh extraction failed: {type(e).__name__}: {e}"
             ) from e
 
+    def _convert_nerf_uv_mesh(self, gaussians: GaussianCloud) -> Mesh3D:
+        """Issue #379: run official LGM convert.py (NeRF -> MC -> nvdiffrast UV mesh)."""
+        import trimesh
+
+        from ..export.ply_exporter import export_ply
+
+        lgm_dir = self._lgm_dir
+        if lgm_dir is None:
+            self._ensure_lgm_imports()
+            lgm_dir = self._lgm_dir
+        convert_py = (lgm_dir / "convert.py") if lgm_dir is not None else None
+        if convert_py is None or not convert_py.is_file():
+            raise LgmMeshExtractionError("LGM convert.py not found in LGM repository path")
+
+        preset = "big" if self.big else "small"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ply_path = Path(tmpdir) / "lgm_gaussians.ply"
+            glb_path = Path(tmpdir) / "lgm_gaussians.glb"
+            export_ply(gaussians, str(ply_path))
+            proc = subprocess.run(
+                [sys.executable, str(convert_py), preset, "--test_path", str(ply_path)],
+                cwd=str(lgm_dir),
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            if proc.returncode != 0 or not glb_path.is_file():
+                tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+                raise LgmMeshExtractionError(
+                    f"LGM convert.py failed (rc={proc.returncode}): {tail}"
+                )
+
+            loaded = trimesh.load(str(glb_path), force="mesh")
+            verts = np.asarray(loaded.vertices, dtype=np.float32)
+            faces = np.asarray(loaded.faces, dtype=np.int64)
+            vis = getattr(loaded, "visual", None)
+            uv = getattr(vis, "uv", None)
+            mat = getattr(vis, "material", None)
+            tex = getattr(mat, "baseColorTexture", None) or getattr(mat, "image", None)
+            if tex is not None and hasattr(tex, "copy"):
+                tex = tex.copy()
+            vcols = None
+            if hasattr(vis, "vertex_colors") and vis.vertex_colors is not None:
+                vc = np.asarray(vis.vertex_colors, dtype=np.float32)[:, :3]
+                if len(vc) == len(verts):
+                    vcols = vc / 255.0 if vc.max() > 1.0 else vc
+
+            self.iso_rule = "convert_nerf_uv"
+            return Mesh3D(
+                vertices=verts,
+                faces=faces,
+                vertex_colors=vcols,
+                uv_coords=(
+                    np.asarray(uv, dtype=np.float32)
+                    if uv is not None and len(uv) == len(verts)
+                    else None
+                ),
+                texture_map=tex if isinstance(tex, Image.Image) else None,
+            )
+
+    def render_gaussian_view(
+        self,
+        gaussians: GaussianCloud,
+        azimuth_deg: float = 65.0,
+        elevation_deg: float = 15.0,
+        radius: float = 1.5,
+        resolution: int = 512,
+    ) -> np.ndarray:
+        """Issue #386: render LGM's native 3D Gaussians via official GaussianRenderer."""
+        self._ensure_lgm_imports()
+        from core.gs import GaussianRenderer
+        from core.options import Options, config_defaults
+        from kiui.cam import orbit_camera
+
+        opt = self.opt or (config_defaults["big"] if self.big else Options())
+        gs_renderer = GaussianRenderer(opt)
+
+        pos = np.asarray(gaussians.positions, dtype=np.float32)
+        opa = np.asarray(gaussians.opacities, dtype=np.float32).reshape(-1, 1)
+        scl = np.asarray(gaussians.scales, dtype=np.float32)
+        rot = np.asarray(gaussians.rotations, dtype=np.float32)
+        rgb = np.asarray(gaussians.sh_coeffs, dtype=np.float32)
+        if getattr(gaussians, "sh_convention", "sh_dc") == "sh_dc":
+            rgb = np.clip(rgb * 0.28209479177387814 + 0.5, 0.0, 1.0)
+        packed = np.concatenate([pos, opa, scl, rot, rgb], axis=1)
+        gs_t = torch.from_numpy(packed).unsqueeze(0).to(self.device)
+
+        pose = orbit_camera(elevation_deg, azimuth_deg, radius)
+        cam_poses = torch.from_numpy(pose).unsqueeze(0).to(self.device)
+        cam_poses[:, :3, 1:3] *= -1
+
+        tan_half_fov = np.tan(0.5 * np.deg2rad(opt.fovy))
+        proj = torch.zeros(4, 4, dtype=torch.float32, device=self.device)
+        proj[0, 0] = 1.0 / tan_half_fov
+        proj[1, 1] = 1.0 / tan_half_fov
+        proj[2, 2] = (opt.zfar + opt.znear) / (opt.zfar - opt.znear)
+        proj[3, 2] = -(opt.zfar * opt.znear) / (opt.zfar - opt.znear)
+        proj[2, 3] = 1.0
+
+        cam_view = torch.inverse(cam_poses).transpose(1, 2)
+        cam_view_proj = cam_view @ proj
+        cam_pos = -cam_poses[:, :3, 3]
+        out = gs_renderer.render(
+            gs_t,
+            cam_view.unsqueeze(0),
+            cam_view_proj.unsqueeze(0),
+            cam_pos.unsqueeze(0),
+            scale_modifier=1.0,
+        )
+        img = (out["image"].squeeze(1).squeeze(0).permute(1, 2, 0).clamp(0, 1) * 255.0).byte()
+        pil = Image.fromarray(img.detach().cpu().numpy()).resize(
+            (resolution, resolution), Image.LANCZOS
+        )
+        return np.asarray(pil, dtype=np.uint8)
+
     def unload_model(self) -> None:
         """ENG-09: drop the pipelines and free cached CUDA blocks."""
         import gc
@@ -497,5 +631,6 @@ class LGMEngine(AbstractEngine):
             "name": "LGM",
             "paper": "arXiv:2402.05054",
             "hf_repo": "ashawkey/LGM",
-            "output_format": "GaussianCloud (65,536 splats) + MC Mesh3D",
+            "canonical_bounds": "[-1.0, 1.0]^3",
+            "output_format": "GaussianCloud (65,536 splats) + MC/NeRF Mesh3D",
         }
