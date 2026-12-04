@@ -6,6 +6,10 @@ def compute_f_score(pc1: np.ndarray, pc2: np.ndarray, thresholds=(0.1, 0.2, 0.5)
     """Computes F-Score at thresholds tau in {0.1, 0.2, 0.5} on unit-sphere point clouds."""
     p1 = np.asarray(pc1, dtype=np.float32)
     p2 = np.asarray(pc2, dtype=np.float32)
+    if len(p1) == 0 or len(p2) == 0:
+        raise ValueError(
+            f"F-Score is undefined for an empty cloud (len(pc1)={len(p1)}, len(pc2)={len(p2)})"
+        )
     tree1 = cKDTree(p1)
     tree2 = cKDTree(p2)
     d1, _ = tree1.query(p2, k=1, workers=-1)

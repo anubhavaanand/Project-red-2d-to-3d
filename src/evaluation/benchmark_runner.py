@@ -21,6 +21,7 @@ import pandas as pd
 import torch
 from PIL import Image
 
+from ..data.manifests import load_manifest
 from ..data.object_ids import load_object_ids
 from ..engines.base import AbstractEngine, Mesh3D, ReconstructionResult
 from ..preprocessing.background_removal import BackgroundRemover
@@ -31,6 +32,7 @@ from .metrics import (
     compute_psnr,
     normalize_point_cloud,
 )
+from .psnr_lpips import compute_ssim
 
 GSO_ZUP_TO_YUP_4X4 = np.array(
     [
@@ -51,6 +53,7 @@ class GSOSample:
     gt_novel_Views: list[Path] = field(default_factory=list)
     gt_points: np.ndarray | None = None
     gt_colors: np.ndarray | None = None
+    regime: str | None = None
 
 
 # EVAL-13: the ICP search subsamples both clouds to this many points, while the
@@ -213,24 +216,8 @@ def _validate_against_manifest(root: Path, manifest_path: str | Path) -> list[st
     the dataset does not have, or is missing an object the dataset does have.
     """
     path = Path(manifest_path)
-    if not path.is_file():
-        raise RuntimeError(f"[GSO Loader] manifest not found: {path}")
-
-    try:
-        manifest = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"[GSO Loader] cannot read manifest {path}: {exc}") from exc
-
-    ids = manifest.get("object_ids")
-    if not isinstance(ids, list) or not ids:
-        raise RuntimeError(f"[GSO Loader] manifest {path} has no object_ids list")
-
-    declared = manifest.get("count")
-    if isinstance(declared, int) and declared != len(ids):
-        raise RuntimeError(
-            f"[GSO Loader] manifest {path} declares count={declared} "
-            f"but lists {len(ids)} object_ids"
-        )
+    manifest = load_manifest(path)
+    ids = list(manifest["object_ids"])
 
     on_disk = {d.name for d in root.iterdir() if d.is_dir()} if root.is_dir() else set()
     missing = [o for o in ids if o not in on_disk]
@@ -271,8 +258,12 @@ def load_gso_samples(
     # directories and never read it, so it could drift from the dataset silently.
     # When a manifest is supplied, validate the dataset against it before use.
     manifest_ids: list[str] | None = None
+    regimes_map: dict[str, str] = {}
     if manifest_path is not None:
         manifest_ids = _validate_against_manifest(root, manifest_path)
+        raw_regimes = load_manifest(manifest_path).get("regimes")
+        if isinstance(raw_regimes, dict):
+            regimes_map = {str(k): str(v) for k, v in raw_regimes.items()}
 
     samples: list[GSOSample] = []
     # DATA-07: when a manifest is supplied, drive the run from its object_ids so
@@ -372,6 +363,7 @@ def load_gso_samples(
                 gt_novel_Views=novel_views,
                 gt_points=gt_points,
                 gt_colors=gt_colors,
+                regime=regimes_map.get(obj_dir.name),
             )
         )
 
@@ -398,6 +390,8 @@ class ProtocolConfig:
     icp_iterations: int = 5
     alignment_yaw_steps: int = 12
     visual_yaw_steps: int = 24
+    use_vis_transform_for_metrics: bool = False
+    include_input_view_metrics: bool = False
 
 
 DEFAULT_PROTOCOL = ProtocolConfig()
@@ -516,6 +510,8 @@ def align_mesh_to_gt(
     gt_tree = cKDTree(g_sub)
 
     best_cd = float("inf")
+    best_R = np.eye(3, dtype=np.float32)
+    best_t = np.zeros(3, dtype=np.float32)
 
     for R_init in _candidate_rotations(protocol.alignment_yaw_steps):
         R_total = R_init.copy()
@@ -544,6 +540,8 @@ def align_mesh_to_gt(
         cd = float(np.mean(d_p2g) + np.mean(d_g2p))
         if cd < best_cd:
             best_cd = cd
+            best_R = R_total
+            best_t = t_total
 
     # Upright-locked + color-aware alignment for visual mesh rendering so novel views
     # never flip upside-down, 90-deg sideways, or 180-deg backwards on symmetric shapes.
@@ -588,7 +586,12 @@ def align_mesh_to_gt(
             best_R_vis = R_total
             best_t_vis = t_total
 
-    aligned_pts = (pred_pts @ best_R_vis.T) + best_t_vis
+    # EVAL-02 gate (#384): by default score 3D geometry under the minimum-CD
+    # 72-pose transform (best_R, best_t), while orienting visual renders upright.
+    metric_R, metric_t = (
+        (best_R_vis, best_t_vis) if protocol.use_vis_transform_for_metrics else (best_R, best_t)
+    )
+    aligned_pts = (pred_pts @ metric_R.T) + metric_t
     aligned_verts = (norm_verts @ best_R_vis.T) + best_t_vis
     aligned_mesh = Mesh3D(
         vertices=aligned_verts.astype(np.float32),
@@ -887,11 +890,13 @@ class BenchmarkRunner:
         alignment_subsample_points: int = ALIGNMENT_SUBSAMPLE_POINTS,
         protocol: ProtocolConfig = DEFAULT_PROTOCOL,
         max_retries: int = 2,
+        manifest_path: str | Path | None = None,
     ):
         self.dataset_path = Path(dataset_path)
         self.engines = engines
         self.num_samples = num_samples
         self.object_ids = object_ids
+        self.manifest_path = Path(manifest_path) if manifest_path is not None else None
         self.num_points = num_points
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -954,6 +959,7 @@ class BenchmarkRunner:
             num_samples=self.num_samples,
             num_gt_points=self.num_points,
             object_ids=self.object_ids,
+            manifest_path=self.manifest_path,
         )
         if not samples:
             raise RuntimeError(f"No valid GSO samples found in {self.dataset_path}")
@@ -1094,6 +1100,9 @@ class BenchmarkRunner:
                         "vram_peak_gb": round(vram_gb, 2),
                         "vram_reserved_gb": round(vram_reserved_gb, 2),
                     }
+                    _regime = getattr(sample, "regime", None)
+                    if _regime is not None:
+                        row["regime"] = _regime
 
                     aligned_for_render: Mesh3D | None = None
                     if recon.mesh is not None and sample.gt_points is not None:
@@ -1168,9 +1177,41 @@ class BenchmarkRunner:
                         if pred_render is not None and gt_render is not None:
                             row["psnr"] = compute_psnr(pred_render, gt_render)
                             row["lpips"] = compute_lpips(pred_render, gt_render)
+                            row["ssim"] = compute_ssim(pred_render, gt_render)
                         else:
                             row["psnr"] = np.nan
                             row["lpips"] = np.nan
+                            row["ssim"] = np.nan
+
+                        if (
+                            self.protocol.include_input_view_metrics
+                            and sample.gt_mesh_path
+                            and sample.gt_mesh_path.exists()
+                        ):
+                            pred_in_hi = render_novel_view_same_bg(
+                                render_target,
+                                azimuth_deg=20.0,
+                                elevation_deg=15.0,
+                                resolution=512,
+                                white_bg=True,
+                                already_normalized=(aligned_for_render is not None),
+                            )
+                            gt_in_hi = self._render_gt_novel(
+                                sample.gt_mesh_path,
+                                azimuth_deg=20.0,
+                                elevation_deg=15.0,
+                                resolution=512,
+                            )
+                            if pred_in_hi is not None and gt_in_hi is not None:
+                                pred_in = np.array(
+                                    Image.fromarray(pred_in_hi).resize((256, 256), Image.LANCZOS)
+                                )
+                                gt_in = np.array(
+                                    Image.fromarray(gt_in_hi).resize((256, 256), Image.LANCZOS)
+                                )
+                                row["psnr_input_view"] = compute_psnr(pred_in, gt_in)
+                                row["lpips_input_view"] = compute_lpips(pred_in, gt_in)
+                                row["ssim_input_view"] = compute_ssim(pred_in, gt_in)
 
                         if pred_render_hi is not None:
                             qdir = self.output_dir / "qualitative" / sample.sample_id
@@ -1252,15 +1293,17 @@ class BenchmarkRunner:
                     tb = traceback.format_exc()
                     print(f"FAILED: {err_type}: {e}")
                     print(tb)
-                    self.results.append(
-                        {
-                            "engine": engine_name,
-                            "sample_id": sample.sample_id,
-                            "error": str(e),
-                            "error_type": err_type,
-                            "traceback": tb,
-                        }
-                    )
+                    err_row = {
+                        "engine": engine_name,
+                        "sample_id": sample.sample_id,
+                        "error": str(e),
+                        "error_type": err_type,
+                        "traceback": tb,
+                    }
+                    _regime = getattr(sample, "regime", None)
+                    if _regime is not None:
+                        err_row["regime"] = _regime
+                    self.results.append(err_row)
 
             try:
                 self.save_results(f"{engine_name.lower()}_results.json")
@@ -1283,6 +1326,11 @@ class BenchmarkRunner:
         df = self.get_results_df()
         if df.empty:
             return df
+        # EVAL-26: rows that only carry engine/sample_id/error are failures, not
+        # evaluations. Including them made the row count misleading (means skip
+        # NaNs, but n was inflated). Separate them and report both counts.
+        error_rows = df[df["error"].notna()] if "error" in df.columns else df.iloc[0:0]
+        ok_rows = df[df["error"].isna()] if "error" in df.columns else df
         numeric_cols = [
             "latency_s",
             "vram_peak_gb",
@@ -1294,10 +1342,18 @@ class BenchmarkRunner:
             "psnr",
             "lpips",
         ]
-        existing = [c for c in numeric_cols if c in df.columns]
+        existing = [c for c in numeric_cols if c in ok_rows.columns]
         if not existing:
             return pd.DataFrame()
-        return df.groupby("engine")[existing].agg(["mean", "std"]).round(4)
+        summary = ok_rows.groupby("engine")[existing].agg(["mean", "std"]).round(4)
+        # Record how many rows fed each engine's means, and how many failed.
+        counts = ok_rows.groupby("engine").size().rename("n_success")
+        summary.insert(0, "n_success", counts)
+        if not error_rows.empty:
+            n_fail = error_rows.groupby("engine").size().rename("n_failed")
+            summary = summary.join(n_fail)
+            summary["n_failed"] = summary["n_failed"].fillna(0).astype(int)
+        return summary
 
     def save_results(self, filename: str = "benchmark_results.json") -> Path:
         out_path = Path(filename) if Path(filename).is_absolute() else (self.output_dir / filename)

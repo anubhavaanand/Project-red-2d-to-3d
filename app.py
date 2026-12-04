@@ -221,7 +221,7 @@ def _get_engine(name: str):
         if name == "TripoSR":
             e = engine_cls(device=DEVICE)
         elif name == "TRELLIS":
-            e = engine_cls(device=DEVICE, output_format="mesh", slat_steps=8, sparse_steps=8)
+            e = engine_cls(device=DEVICE, output_format="mesh", slat_steps=12, sparse_steps=12)
         elif name == "LGM":
             e = engine_cls(device=DEVICE)
         elif name == "SPAR3D":
@@ -301,11 +301,11 @@ def generate_3d(
             remover = _get_bg_remover()
             image = remover.remove(image)
         else:
-            # Ensure white background if RGBA
-            if image.mode == "RGBA":
-                white = Image.new("RGB", image.size, "WHITE")
-                white.paste(image, mask=image.split()[3])
-                image = white
+            # Issue #383: preserve input alpha channel when remove_bg=False so
+            # each engine uses its native background compositing (0.5 grey /
+            # white / black) instead of triggering opaque fallback masking.
+            if "A" in image.getbands():
+                image = image.convert("RGBA")
 
         # 2. Run engine
         status = f"Running {engine_name}…"
@@ -360,14 +360,23 @@ def _render_preview(mesh) -> Image.Image | None:
     try:
         import trimesh
 
+        # APP-11: normalise vertex colors like glb_exporter.py (EXP-05).
+        # Decide by dtype, not by max(). A uint8 array holding only 0s and
+        # 1s (a nearly-black mesh) has max() <= 1.05 and would be misread
+        # as float [0,1], then scaled to near-white.
+        vertex_colors = None
+        if mesh.vertex_colors is not None:
+            vc = np.asarray(mesh.vertex_colors)
+            if np.issubdtype(vc.dtype, np.floating):
+                rgb = np.clip(vc.astype(np.float32), 0.0, 1.0) * 255.0
+            else:
+                rgb = np.clip(vc, 0, 255)
+            vertex_colors = rgb.astype(np.uint8)
+
         tm = trimesh.Trimesh(
             vertices=mesh.vertices,
             faces=mesh.faces,
-            vertex_colors=(
-                (mesh.vertex_colors * 255).astype(np.uint8)
-                if mesh.vertex_colors is not None
-                else None
-            ),
+            vertex_colors=vertex_colors,
             process=False,
         )
         # trimesh scene rendering (headless, no display needed)

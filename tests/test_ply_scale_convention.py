@@ -87,3 +87,38 @@ class TestConventionIsDocumented:
         # np.exp on the scales array is what we must never do.
         assert "np.exp(scales)" not in src
         assert "np.exp(gaussians.scales)" not in src
+
+
+class TestLinearConventionsConvertedOnExport:
+    """Issue #378 & #394: linear scales/opacities/RGB convert cleanly to 3DGS PLY."""
+
+    def test_linear_scales_and_opacities_convert_to_log_and_logit(self, tmp_path):
+        pos = np.array([[0.0, 0.0, 0.0], [0.1, 0.2, 0.3]], dtype=np.float32)
+        lin_scales = np.array([[0.01, 0.02, 0.04], [0.5, 0.5, 0.5]], dtype=np.float32)
+        lin_opacities = np.array([[0.25], [0.80]], dtype=np.float32)
+        rgb = np.array([[0.5, 0.5, 0.5], [1.0, 0.0, 0.25]], dtype=np.float32)
+        cloud = GaussianCloud(
+            positions=pos,
+            scales=lin_scales,
+            rotations=np.tile([1.0, 0.0, 0.0, 0.0], (2, 1)).astype(np.float32),
+            opacities=lin_opacities,
+            sh_coeffs=rgb,
+            sh_convention="rgb",
+            scale_convention="linear",
+            opacity_convention="linear",
+        )
+        out = tmp_path / "linear.ply"
+        export_ply(cloud, str(out))
+
+        lines = out.read_text().splitlines()
+        end = lines.index("end_header")
+        rows = np.array([[float(x) for x in line.split()] for line in lines[end + 1 :]])
+        f_dc = rows[:, 6:9]
+        opacity_col = rows[:, 9:10]
+        scale_cols = rows[:, 10:13]
+
+        assert np.allclose(scale_cols, np.log(lin_scales), atol=1e-5)
+        expected_logit = np.log(lin_opacities / (1.0 - lin_opacities))
+        assert np.allclose(opacity_col, expected_logit, atol=1e-5)
+        expected_sh = (rgb - 0.5) / 0.28209479177387814
+        assert np.allclose(f_dc, expected_sh, atol=1e-5)

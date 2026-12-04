@@ -66,6 +66,8 @@ class GaussianCloud:
     opacities: np.ndarray
     sh_coeffs: np.ndarray
     sh_convention: str = "sh_dc"  # "sh_dc" (raw SH DC) or "rgb" (display RGB 0..1)
+    scale_convention: str = "log"  # "log" (log-space) or "linear" (world-unit exp scales)
+    opacity_convention: str = "logit"  # "logit" (pre-sigmoid) or "linear" (0..1 alpha)
 
     def validate(self) -> None:
         """Raise ValueError if this cloud is structurally inconsistent (ENG-42)."""

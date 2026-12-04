@@ -25,6 +25,7 @@ import numpy as np
 import torch
 from PIL import Image
 
+from ._mask import FILTER_SPECKLE, alpha_is_usable, derive_foreground_mask
 from ._memory import free_cuda_cache
 from ._outputs import extract_mesh_object
 from ._paths import extend_sys_path
@@ -103,9 +104,15 @@ class SF3DEngine(AbstractEngine):
         if self.model is None:
             self.load_model()
 
-        # SF3D expects RGBA with background removed; runner already supplies
-        # white-bg RGB. Composite onto transparent for its internal rembg-free path.
+        # Issue #399: apply shared foreground mask fallback on opaque images,
+        # matching TripoSR/LGM/TRELLIS/SPAR3D instead of passing alpha=255 everywhere.
         rgba = image.convert("RGBA")
+        arr = np.array(rgba)
+        if not alpha_is_usable(arr):
+            fg = derive_foreground_mask(arr, filter_speckle=FILTER_SPECKLE)
+            if fg.any():
+                arr[..., 3] = fg.astype(np.uint8) * 255
+                rgba = Image.fromarray(arr, mode="RGBA")
 
         t0 = time.perf_counter()
         # ENG-41: torch.cuda.device("cpu") raises. Only enter the CUDA context
@@ -127,14 +134,24 @@ class SF3DEngine(AbstractEngine):
         # indexed as a vertex array and fail obscurely. Validate the payload.
         tm = extract_mesh_object(mesh_out, engine="SF3D")  # trimesh.Trimesh with UV
 
+        normal_fix = "already outward"
+        try:
+            if float(tm.volume) < 0:
+                tm.faces = np.ascontiguousarray(tm.faces[:, [0, 2, 1]])
+                normal_fix = "inverted (negative volume) -> fixed"
+        except Exception as ne:
+            normal_fix = f"volume unavailable ({type(ne).__name__})"
+
         # Extract UV coordinates and texture map from trimesh visual
         uv_coords = None
         texture_map = None
         if hasattr(tm.visual, "uv") and tm.visual.uv is not None:
             uv_coords = np.asarray(tm.visual.uv, dtype=np.float32)
         if hasattr(tm.visual, "material") and tm.visual.material is not None:
-            if hasattr(tm.visual.material, "image") and tm.visual.material.image is not None:
-                texture_map = tm.visual.material.image
+            mat = tm.visual.material
+            tex = getattr(mat, "baseColorTexture", None) or getattr(mat, "image", None)
+            if tex is not None:
+                texture_map = tex.copy() if hasattr(tex, "copy") else tex
 
         mesh = Mesh3D(
             vertices=np.asarray(tm.vertices, dtype=np.float32),
@@ -150,6 +167,7 @@ class SF3DEngine(AbstractEngine):
             "vertex_count": len(mesh.vertices),
             "face_count": len(mesh.faces),
             "texture_resolution": self.texture_resolution,
+            "normal_fix": normal_fix,
             "note": "DMTet extraction + UV unwrap (vs TripoSR Marching Cubes)",
             # ENG-40: run_image's second return value was assigned and dropped.
             # Keep the scalar entries that are cheap and useful for provenance.

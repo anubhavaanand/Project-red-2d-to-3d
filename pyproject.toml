@@ -137,7 +137,7 @@ all = [
 ]
 
 [tool.setuptools]
-packages = ["src", "src.api", "src.data", "src.engines", "src.evaluation", "src.export", "src.preprocessing"]
+packages = ["src", "src.api", "src.data", "src.engines", "src.evaluation", "src.export", "src.preprocessing", "src.runners"]
 
 [tool.ruff]
 line-length = 100

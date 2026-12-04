@@ -46,17 +46,35 @@ def alpha_is_usable(arr: np.ndarray) -> bool:
 def derive_foreground_mask(rgb: np.ndarray, filter_speckle: bool = True) -> np.ndarray:
     """Return a boolean foreground mask for a white-background image.
 
-    Pixels are foreground when they are not near-white.
+    Pixels are foreground when they are not connected to the border via
+    near-white background pixels (preserving enclosed white objects such as
+    porcelain teapots, `#383`).
 
-    ``filter_speckle`` (default ``True``) additionally drops small connected
-    components so JPEG noise does not become a mask. Pass ``False`` to reproduce
-    the legacy v1.0 behaviour bit-for-bit, which is what the published benchmark
-    used.
+    ``filter_speckle`` (default ``True``) enables border-connected floodfill plus
+    connected-component speckle removal. Pass ``False`` to reproduce the legacy
+    v1.0 ``rgb < 248`` behaviour bit-for-bit, which is what the published
+    benchmark used.
     """
     rgb = np.asarray(rgb)[..., :3]
-    mask = np.any(rgb < WHITE_BACKGROUND_LEVEL, axis=-1)
     if not filter_speckle:
-        return mask
+        return np.any(rgb < WHITE_BACKGROUND_LEVEL, axis=-1)
+
+    near_white = np.all(rgb >= WHITE_BACKGROUND_LEVEL, axis=-1)
+    try:
+        from scipy.ndimage import label
+    except ImportError:  # pragma: no cover - scipy is a declared dependency
+        return _drop_speckle(np.any(rgb < WHITE_BACKGROUND_LEVEL, axis=-1))
+
+    labeled, count = label(near_white)
+    if count == 0:
+        return np.ones(near_white.shape, dtype=bool)
+    border = np.unique(
+        np.concatenate([labeled[0, :], labeled[-1, :], labeled[:, 0], labeled[:, -1]])
+    )
+    border = border[border != 0]
+    if len(border) == 0:
+        return np.ones(near_white.shape, dtype=bool)
+    mask = ~np.isin(labeled, border)
     return _drop_speckle(mask)
 
 
