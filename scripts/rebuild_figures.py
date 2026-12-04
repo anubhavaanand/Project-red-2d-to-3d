@@ -137,7 +137,20 @@ def _load_render_mesh(sid: str, tex_max: int = 2048) -> trimesh.Trimesh:
     uv = getattr(tm.visual, "uv", None)
     img = getattr(getattr(tm.visual, "material", None), "image", None)
     if uv is not None and img is not None and len(uv) == len(verts):
-        pil = Image.fromarray(np.asarray(img)).convert("RGB")
+        # TOOL-12: Image.fromarray(np.asarray(img)) raises for palette ("P") and
+        # 16-bit ("I;16") textures, which some GSO scans ship. Pass the PIL image
+        # through when possible and normalise anything array-like to 8-bit RGB.
+        if isinstance(img, Image.Image):
+            pil = img.convert("RGB")
+        else:
+            arr = np.asarray(img)
+            if arr.dtype == np.uint8 and arr.ndim == 3 and arr.shape[2] >= 3:
+                pil = Image.fromarray(arr[..., :3]).convert("RGB")
+            else:
+                # Palette ("P") or 16-bit ("I;16"): Image.fromarray would reject or
+                # misread the buffer, so build the image and let convert("RGB") do
+                # the palette expansion or 16->8 bit reduction.
+                pil = Image.fromarray(arr).convert("RGB")
         if max(pil.size) > tex_max:
             pil = pil.resize((tex_max, tex_max), Image.LANCZOS)
         visual = trimesh.visual.TextureVisuals(uv=np.asarray(uv, np.float32), image=pil)
