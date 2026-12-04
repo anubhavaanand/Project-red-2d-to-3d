@@ -1281,6 +1281,11 @@ class BenchmarkRunner:
         df = self.get_results_df()
         if df.empty:
             return df
+        # EVAL-26: rows that only carry engine/sample_id/error are failures, not
+        # evaluations. Including them made the row count misleading (means skip
+        # NaNs, but n was inflated). Separate them and report both counts.
+        error_rows = df[df["error"].notna()] if "error" in df.columns else df.iloc[0:0]
+        ok_rows = df[df["error"].isna()] if "error" in df.columns else df
         numeric_cols = [
             "latency_s",
             "vram_peak_gb",
@@ -1292,10 +1297,18 @@ class BenchmarkRunner:
             "psnr",
             "lpips",
         ]
-        existing = [c for c in numeric_cols if c in df.columns]
+        existing = [c for c in numeric_cols if c in ok_rows.columns]
         if not existing:
             return pd.DataFrame()
-        return df.groupby("engine")[existing].agg(["mean", "std"]).round(4)
+        summary = ok_rows.groupby("engine")[existing].agg(["mean", "std"]).round(4)
+        # Record how many rows fed each engine's means, and how many failed.
+        counts = ok_rows.groupby("engine").size().rename("n_success")
+        summary.insert(0, "n_success", counts)
+        if not error_rows.empty:
+            n_fail = error_rows.groupby("engine").size().rename("n_failed")
+            summary = summary.join(n_fail)
+            summary["n_failed"] = summary["n_failed"].fillna(0).astype(int)
+        return summary
 
     def save_results(self, filename: str = "benchmark_results.json") -> Path:
         out_path = Path(filename) if Path(filename).is_absolute() else (self.output_dir / filename)
