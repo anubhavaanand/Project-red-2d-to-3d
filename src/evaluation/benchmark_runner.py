@@ -1217,13 +1217,15 @@ class BenchmarkRunner:
                             qdir = self.output_dir / "qualitative" / sample.sample_id
                             qdir.mkdir(parents=True, exist_ok=True)
                             Image.fromarray(pred_render_hi).save(qdir / f"{engine_name}_novel.png")
-                            if gt_render_hi is not None and not (qdir / "gt_novel.png").exists():
+                            # EVAL-21: overwrite gt_novel.png and input.png on each run
+                            # instead of writing only if absent. This prevents stale
+                            # qualitative artefacts from mixing with a new renderer.
+                            if gt_render_hi is not None:
                                 Image.fromarray(gt_render_hi).save(qdir / "gt_novel.png")
-                            if not (qdir / "input.png").exists():
-                                _bg_w = Image.new("RGBA", clean_img.size, (255, 255, 255, 255))
-                                Image.alpha_composite(_bg_w, clean_img.convert("RGBA")).convert(
-                                    "RGB"
-                                ).save(qdir / "input.png")
+                            _bg_w = Image.new("RGBA", clean_img.size, (255, 255, 255, 255))
+                            Image.alpha_composite(_bg_w, clean_img.convert("RGBA")).convert(
+                                "RGB"
+                            ).save(qdir / "input.png")
                         # Mesh export is independent of render success: a PSNR render
                         # failure must not cost us the geometry. Counter-based so that
                         # resumed/cached rows cannot starve fresh ones (the old idx gate
