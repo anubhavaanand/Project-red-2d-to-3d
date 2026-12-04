@@ -37,6 +37,7 @@ import threading
 import time
 import uuid
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Security, UploadFile
@@ -70,11 +71,13 @@ from ..engines import (  # noqa: E402  (bootstrap above must run first)
     TrellisEngine,
     TriposrEngine,
 )
+from ..engines._outputs import EngineOutputError  # noqa: E402
+from ..engines.lgm_engine import LgmMeshExtractionError, LgmViewError  # noqa: E402
+from ..engines.spar3d_engine import Spar3dOutputError  # noqa: E402
+from ..engines.trellis_engine import TrellisOutputError  # noqa: E402
 from ..export.glb_exporter import export_glb  # noqa: E402
 from ..export.ply_exporter import export_ply  # noqa: E402
 from ..preprocessing.background_removal import BackgroundRemover  # noqa: E402
-
-app = FastAPI(title="Image-to-3D Benchmark API")
 
 # SECURITY: API key authentication
 API_KEY = os.environ.get("API_KEY")
@@ -174,7 +177,6 @@ def _resolve_output_dir() -> str:
 
 
 OUTPUT_DIR = _resolve_output_dir()
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 
 def _cleanup_file(path: str) -> None:
@@ -223,6 +225,19 @@ def _sweep_output_dir(max_age_s: float = 3600.0) -> int:
 _sweep_output_dir()
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """API-16/SEC-28: create the output directory at startup, not import time."""
+    Path(OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
+    # API-06: sweep stale artefacts from previous runs on startup.
+    _sweep_output_dir()
+    logger.info("Output directory ready: %s", OUTPUT_DIR)
+    yield
+
+
+app = FastAPI(title="Image-to-3D Benchmark API", lifespan=lifespan)
+
+
 async def _run_inference(call):
     """Run a blocking engine call under the concurrency cap and timeout.
 
@@ -249,6 +264,10 @@ def health_check():
 
 @app.get("/engines")
 def list_engines():
+    # Engine metadata — single source of truth for /engines endpoint (API-13).
+    # Fields mirror AbstractEngine.get_engine_info() to avoid drift between
+    # hardcoded API metadata and engine implementations.
+    # Written as explicit list literal for AST-based testability.
     return [
         {
             "id": EngineType.TRIPOSR,
@@ -465,6 +484,37 @@ async def predict(
         # Preserve deliberate 4xx/5xx responses (bad input, missing engine output).
         # Without this, they would be swallowed and rewritten as a generic 500.
         raise
+    except (LgmViewError, Spar3dOutputError, TrellisOutputError, EngineOutputError) as e:
+        # API-14: Engine output validation failures → 422 Unprocessable Entity
+        # These are not "bad input" (400) but rather the engine produced
+        # an unexpected payload that we cannot process.
+        # SECURITY: do not leak internal exception text to the client.
+        logger.error("Engine output validation failed: %s", e)
+        raise HTTPException(
+            status_code=422,
+            detail="Engine output could not be processed",
+        ) from None
+    except LgmMeshExtractionError as e:
+        # API-14: LGM mesh extraction failure → 503 Service Unavailable
+        # The model loaded but the post-processing (marching cubes) failed.
+        logger.error("LGM mesh extraction failed: %s", e)
+        raise HTTPException(status_code=503, detail="Mesh extraction failed") from None
+    except RuntimeError as e:
+        # API-14: Runtime errors often indicate CUDA OOM or missing weights.
+        # Check for common patterns and map appropriately.
+        error_str = str(e).lower()
+        if "out of memory" in error_str or "cuda oom" in error_str:
+            logger.error("CUDA OOM: %s", e)
+            raise HTTPException(status_code=507, detail="GPU out of memory") from None
+        if any(
+            token in error_str
+            for token in ("not found", "no such file", "weight", "weights", "checkpoint")
+        ):
+            logger.error("Missing model weights: %s", e)
+            raise HTTPException(status_code=503, detail="Model weights not available") from None
+        # Other runtime errors → 500
+        logger.exception("Runtime error during inference (request_id=%s)", uuid.uuid4().hex)
+        raise HTTPException(status_code=500, detail="Inference runtime error") from None
     except Exception:
         # SECURITY: never return exception text to the client (paths, model and
         # library internals). Log the detail server-side with a request ID the
