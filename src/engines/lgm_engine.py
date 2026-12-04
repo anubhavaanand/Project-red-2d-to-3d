@@ -51,15 +51,27 @@ class LgmViewError(RuntimeError):
 def reorder_mv_views(mv_image) -> np.ndarray:
     """Reorder ImageDream's views into LGM's input layout.
 
-    ENG-14: ImageDream returns four views as (front, right, back, left); LGM
-    expects (front, left, back, right), i.e. indices 1 and 0 swap. The old code
-    indexed ``[1..3]`` and ``[0]`` blind, which raised IndexError or silently
-    assigned wrong views if the pipeline ever returned a different length.
+    ENG-14: ImageDream returns four views as (front, right, back, left),
+    sometimes followed by the conditioning input as a 5th entry, either as a
+    Python list/tuple or as a 4-D ``np.ndarray`` of shape ``(N, H, W, C)``.
+    LGM expects (front, left, back, right), i.e. indices (1, 2, 3, 0). The old
+    code indexed ``[1..3]`` and ``[0]`` blind, which raised IndexError or
+    silently assigned wrong views if the pipeline ever returned a different
+    layout.
     """
-    if not isinstance(mv_image, (list, tuple)) or len(mv_image) < 4:
+    if isinstance(mv_image, np.ndarray):
+        valid = mv_image.ndim == 4 and mv_image.shape[0] >= 4
+        count = mv_image.shape[0] if mv_image.ndim >= 1 else "0d"
+    elif isinstance(mv_image, (list, tuple)):
+        valid = len(mv_image) >= 4
+        count = len(mv_image)
+    else:
+        valid = False
+        count = len(mv_image) if hasattr(mv_image, "__len__") else "n/a"
+
+    if not valid:
         raise LgmViewError(
-            f"ImageDream returned {type(mv_image).__name__} with "
-            f"{len(mv_image) if hasattr(mv_image, '__len__') else 'n/a'} entries; "
+            f"ImageDream returned {type(mv_image).__name__} with {count} entries; "
             "expected 4 views (front, right, back, left)"
         )
     return np.stack([np.asarray(mv_image[i]) for i in (1, 2, 3, 0)], axis=0)

@@ -102,7 +102,7 @@ app = [
 ]
 api = [
     "image-to-3d-benchmark[engines]",
-    "fastapi>=0.109,<1.0",
+    "fastapi>=0.109,<0.142",
     "uvicorn[standard]>=0.27,<1.0",
     # Required by fastapi.Form/File uploads; without it /predict raises at runtime.
     "python-multipart>=0.0.9,<1.0",
