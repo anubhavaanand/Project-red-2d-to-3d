@@ -72,12 +72,21 @@ def load_forced(handpicked_path: Path, pool: set[str]) -> list[str]:
 
 def valid_ids_from_report(report_path: Path) -> tuple[set[str], dict[str, dict], str | None]:
     rep = json.loads(report_path.read_text(encoding="utf-8"))
+    # TOOL-15: rep.get("objects", []) assumed a dict; a list (or any non-dict)
+    # raised a cryptic AttributeError, and non-dict entries failed the same way.
+    if not isinstance(rep, dict):
+        raise SystemExit(f"[selector] report {report_path} is not a JSON object")
+    objects = rep.get("objects", [])
+    if not isinstance(objects, list):
+        raise SystemExit(f"[selector] report {report_path} field 'objects' is not a list")
     ok: set[str] = set()
     meta: dict[str, dict] = {}
-    for o in rep.get("objects", []):
+    for i, o in enumerate(objects):
+        if not isinstance(o, dict):
+            raise SystemExit(f"[selector] report {report_path} object #{i} is not an object")
         oid = o.get("id")
-        if not oid:
-            continue
+        if not isinstance(oid, str) or not oid:
+            raise SystemExit(f"[selector] report {report_path} object #{i} has no valid 'id'")
         meta[oid] = o
         if o.get("ok") is True:
             ok.add(oid)
