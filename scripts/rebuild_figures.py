@@ -376,9 +376,9 @@ def _build_arg_parser():
     return p
 
 
-def main(argv: list[str] | None = None):
+def main():
     global ROOT, BENCH, GSO_DIR, CSV_PATH, ENGINE_QUAL_DIRS, OUT_DIR
-    args = _build_arg_parser().parse_args(argv)
+    args = _build_arg_parser().parse_args()
 
     ROOT = args.root.resolve()
     BENCH = ROOT / "image-to-3d-benchmark"
