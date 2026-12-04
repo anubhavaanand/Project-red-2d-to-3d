@@ -37,6 +37,7 @@ import threading
 import time
 import uuid
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Security, UploadFile
@@ -77,8 +78,6 @@ from ..engines.trellis_engine import TrellisOutputError  # noqa: E402
 from ..export.glb_exporter import export_glb  # noqa: E402
 from ..export.ply_exporter import export_ply  # noqa: E402
 from ..preprocessing.background_removal import BackgroundRemover  # noqa: E402
-
-app = FastAPI(title="Image-to-3D Benchmark API")
 
 # SECURITY: API key authentication
 API_KEY = os.environ.get("API_KEY")
@@ -178,7 +177,6 @@ def _resolve_output_dir() -> str:
 
 
 OUTPUT_DIR = _resolve_output_dir()
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 
 def _cleanup_file(path: str) -> None:
@@ -227,6 +225,19 @@ def _sweep_output_dir(max_age_s: float = 3600.0) -> int:
 _sweep_output_dir()
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """API-16/SEC-28: create the output directory at startup, not import time."""
+    Path(OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
+    # API-06: sweep stale artefacts from previous runs on startup.
+    _sweep_output_dir()
+    logger.info("Output directory ready: %s", OUTPUT_DIR)
+    yield
+
+
+app = FastAPI(title="Image-to-3D Benchmark API", lifespan=lifespan)
+
+
 async def _run_inference(call):
     """Run a blocking engine call under the concurrency cap and timeout.
 
@@ -266,8 +277,8 @@ def list_engines():
                 "latency_approx": "<0.5s (A100) / ~1-2s (T4)",
                 "vram_approx": "4–6 GB (fp16)",
                 "output_format": "mesh (.glb)",
-                "output_formats": [],
             },
+            # API-03: what /predict returns when output_format is omitted.
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh"],
         },
@@ -279,7 +290,6 @@ def list_engines():
                 "latency_approx": "~5s total",
                 "vram_approx": "~10 GB (fp16)",
                 "output_format": "gaussians (.ply)",
-                "output_formats": [],
             },
             "default_output_format": "gaussians",
             "supported_output_formats": ["gaussians", "mesh"],
@@ -292,7 +302,6 @@ def list_engines():
                 "latency_approx": "~6.5–10s (A100)",
                 "vram_approx": "~16–24 GB (fp16)",
                 "output_format": "mesh (.glb) / gaussians (.ply)",
-                "output_formats": ["mesh (FlexiCubes @ 256^3)", "gaussian (SLAT)"],
             },
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh", "gaussians"],
@@ -305,7 +314,6 @@ def list_engines():
                 "latency_approx": "~37.5s (T4)",
                 "vram_approx": "~9.2 GB (T4)",
                 "output_format": "mesh (.glb) — point diffusion + DMTet + PBR",
-                "output_formats": [],
             },
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh"],
@@ -318,7 +326,6 @@ def list_engines():
                 "latency_approx": "~0.5s (A100) / ~1.5-2s (T4)",
                 "vram_approx": "~6–7 GB (low_vram_mode=True)",
                 "output_format": "mesh (.glb) — textured UV mesh (DMTet)",
-                "output_formats": [],
             },
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh"],
@@ -481,8 +488,12 @@ async def predict(
         # API-14: Engine output validation failures → 422 Unprocessable Entity
         # These are not "bad input" (400) but rather the engine produced
         # an unexpected payload that we cannot process.
+        # SECURITY: do not leak internal exception text to the client.
         logger.error("Engine output validation failed: %s", e)
-        raise HTTPException(status_code=422, detail=str(e)) from None
+        raise HTTPException(
+            status_code=422,
+            detail="Engine output could not be processed",
+        ) from None
     except LgmMeshExtractionError as e:
         # API-14: LGM mesh extraction failure → 503 Service Unavailable
         # The model loaded but the post-processing (marching cubes) failed.
@@ -495,7 +506,10 @@ async def predict(
         if "out of memory" in error_str or "cuda oom" in error_str:
             logger.error("CUDA OOM: %s", e)
             raise HTTPException(status_code=507, detail="GPU out of memory") from None
-        if "not found" in error_str or "no such file" in error_str or "weight" in error_str:
+        if any(
+            token in error_str
+            for token in ("not found", "no such file", "weight", "weights", "checkpoint")
+        ):
             logger.error("Missing model weights: %s", e)
             raise HTTPException(status_code=503, detail="Model weights not available") from None
         # Other runtime errors → 500
