@@ -37,7 +37,7 @@ class TestPreviewManifest:
 
     def test_still_has_1000_objects(self):
         d = json.loads(PREVIEW.read_text())
-        assert len(d["objects"]) == 1000
+        assert len(d["object_ids"]) == 1000
 
     def test_valid_json(self):
         json.loads(PREVIEW.read_text())
