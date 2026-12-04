@@ -360,7 +360,18 @@ def load_gso_samples(
                     vc = np.asarray(mesh.visual.vertex_colors[:, :3], dtype=np.float32)
                     if vc.max() > 1.05:
                         vc = vc / 255.0
-                    gt_colors = vc[mesh.faces[face_idx]].mean(axis=1).astype(np.float32)
+                    face_colors = vc[mesh.faces[face_idx]].mean(axis=1).astype(np.float32)
+                    # EVAL-37: if the per-face colour count does not match the
+                    # sampled point count, gt_colors is silently ignored downstream,
+                    # disabling colour-aware alignment with no warning. Log it.
+                    if len(face_colors) != len(gt_points):
+                        print(
+                            f"[GSO Loader] WARNING: gt_colors length {len(face_colors)} != "
+                            f"gt_points length {len(gt_points)} for {obj_dir.name}; "
+                            f"colour-aware alignment will be disabled for this sample"
+                        )
+                    else:
+                        gt_colors = face_colors
             except Exception as e:
                 print(f"[GSO Loader] Failed to sample mesh {gt_mesh_path}: {e}")
 
