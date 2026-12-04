@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -74,6 +74,11 @@ def _ensure_outward_normals(tm) -> str:
     if volume < 0:
         try:
             tm.fix_normals()
+            # Issue #396: SPAR3D's UV unwrap emits disconnected 3xF triangle soups
+            # (is_watertight == False), so fix_normals() may leave signed volume < 0.
+            if float(tm.volume) < 0:
+                tm.faces = np.ascontiguousarray(tm.faces[:, [0, 2, 1]])
+                return "inverted (negative volume) -> fixed (soup flip)"
             return "inverted (negative volume) -> fixed"
         except Exception as e:
             return f"inverted (negative volume), fix failed ({type(e).__name__})"
@@ -128,11 +133,17 @@ class Spar3dEngine(AbstractEngine):
         texture_resolution: int = 1024,
         low_vram_mode: bool = False,
         foreground_ratio: float = 1.3,
+        estimate_illumination: bool = True,
+        remesh: Literal["none", "triangle", "quad"] = "none",
+        remesh_vertex_count: int = -1,
     ):
         self.device = device
         self.texture_resolution = texture_resolution
         self.low_vram_mode = low_vram_mode
         self.foreground_ratio = foreground_ratio
+        self.estimate_illumination = estimate_illumination
+        self.remesh = remesh
+        self.remesh_vertex_count = int(remesh_vertex_count)
         self.model = None
         self._foreground_crop = None
 
@@ -294,10 +305,21 @@ class Spar3dEngine(AbstractEngine):
             if fg.any():
                 arr[..., 3] = fg.astype(np.uint8) * 255
                 rgba = Image.fromarray(arr, mode="RGBA")
+        else:
+            # Issue #393: SPAR3D's foreground_crop checks mask_np >= 1, so stray
+            # alpha=1 halo pixels expand the crop bounding box to the whole frame.
+            if (arr[..., 3] < 10).any():
+                arr[..., 3] = np.where(arr[..., 3] < 10, 0, arr[..., 3])
+                rgba = Image.fromarray(arr, mode="RGBA")
 
         # ENG-32: a failed crop was printed and ignored, so an uncropped image
         # silently degraded results with no structured signal. Record it.
         rgba, crop_error = _apply_foreground_crop(self, rgba)
+
+        # Issue #396: keep submodules in eval() mode (low_vram_mode=True creates
+        # fresh submodules dynamically without always setting eval()).
+        if hasattr(self.model, "eval"):
+            self.model.eval()
 
         torch.manual_seed(42)
         np.random.seed(42)
@@ -305,8 +327,9 @@ class Spar3dEngine(AbstractEngine):
         mesh_out, _ = self.model.run_image(
             rgba,
             bake_resolution=self.texture_resolution,
-            remesh="none",
-            estimate_illumination=False,
+            remesh=self.remesh,
+            vertex_count=self.remesh_vertex_count,
+            estimate_illumination=self.estimate_illumination,
         )
         latency = time.perf_counter() - t0
 
@@ -366,6 +389,8 @@ class Spar3dEngine(AbstractEngine):
                 "has_vertex_colors": vcols is not None,
                 "normal_fix": normal_fix,
                 "crop_error": crop_error,
+                "estimate_illumination": self.estimate_illumination,
+                "remesh": self.remesh,
             },
         )
 
@@ -374,5 +399,6 @@ class Spar3dEngine(AbstractEngine):
             "name": "SPAR3D",
             "paper": "arXiv:2501.04689",
             "hf_repo": "stabilityai/stable-point-aware-3d",
+            "canonical_bounds": "[-1.0, 1.0]^3 (DMTet) / [-0.5, 0.5]^3 (point cloud)",
             "output_format": "mesh (Point Diffusion + DMTet + PBR)",
         }

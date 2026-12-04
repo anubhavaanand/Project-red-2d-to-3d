@@ -142,3 +142,23 @@ class TestSourceContract:
 
     def test_engine_parses(self):
         ast.parse(ENGINE.read_text())
+
+    def test_synthetic_sphere_mc_and_orient_outward(self):
+        """Issue #377: verify TripoSR density (>25 inside) + skimage flip yields outward normals."""
+        skimage_measure = pytest.importorskip("skimage.measure")
+        n = 32
+        coords = np.linspace(-1.0, 1.0, n, dtype=np.float32)
+        zz, yy, xx = np.meshgrid(coords, coords, coords, indexing="ij")
+        r = np.sqrt(xx**2 + yy**2 + zz**2)
+        # Positive inside (density > 25), negative outside (mirroring TSR.isosurface -(-(density - 25)))
+        level = np.where(r <= 0.5, 10.0, -10.0).astype(np.float32)
+        # Smooth slightly so marching cubes extracts a clean sphere
+        level = (0.5 - r) * 50.0
+        v, f, _, _ = skimage_measure.marching_cubes(level, 0.0)
+        # Mirror _skimage_mc_func + TripoSR isosurface [..., [2, 1, 0]]
+        v_mc = np.ascontiguousarray(v[:, [2, 1, 0]], dtype=np.float64)
+        f_mc = np.ascontiguousarray(f[:, [0, 2, 1]], dtype=np.int64)
+        v_tsr = v_mc[:, [2, 1, 0]]
+        vol_fn, orient_fn = _helpers()
+        assert vol_fn(v_tsr, f_mc, v_tsr.mean(axis=0)) > 0.0
+        assert "already outward" in orient_fn(_Mesh(v_tsr, f_mc), check_winding=True)

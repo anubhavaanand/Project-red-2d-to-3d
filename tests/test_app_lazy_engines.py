@@ -82,7 +82,7 @@ class TestNoRegressionOnEngineUsage:
     def test_trellis_keeps_its_specific_kwargs(self):
         src = APP_PY.read_text()
         assert 'output_format="mesh"' in src
-        assert "slat_steps=8" in src
+        assert "slat_steps=12" in src
 
     def test_engine_is_cached(self):
         """APP-09 depends on _engines caching; _get_engine must still populate it."""

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Merge Batch 1 (TripoSR + LGM) and Batch 2 (TRELLIS + SPAR3D) results into:
+Merge Batch 1 (TripoSR + LGM) and Batch 2 (TRELLIS + SPAR3D) — or the four
+detached single-engine output directories (`triposr_only`, `lgm_only`,
+`trellis_only`, `spar3d_only`) — results into:
 1. unified_4models.csv
 2. unified_4models_table.tex (IEEE publication table)
 3. pareto_4models.png (Speed vs F-Score & VRAM Pareto plot)

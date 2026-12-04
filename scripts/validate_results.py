@@ -13,6 +13,7 @@ Exits non-zero on any violation, so it can gate CI or a release.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -37,7 +38,23 @@ EXPECTED_ROWS = 400
 KEY_METRICS = ["chamfer_distance", "f_score_0.1", "f_score_0.2", "psnr"]
 
 
-def validate(df: pd.DataFrame, *, expect_complete: bool = True) -> list[str]:
+def _manifest_count(manifest_path: str | Path) -> int:
+    data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    if isinstance(data.get("count"), int):
+        return int(data["count"])
+    ids = data.get("object_ids")
+    if isinstance(ids, list):
+        return len(ids)
+    raise ValueError(f"Manifest {manifest_path} has neither integer count nor object_ids list")
+
+
+def validate(
+    df: pd.DataFrame,
+    *,
+    expect_complete: bool = True,
+    engines: set[str] | list[str] | tuple[str, ...] | None = None,
+    expected_per_engine: int | None = None,
+) -> list[str]:
     """Return a list of contract violations (empty means valid)."""
     problems: list[str] = []
 
@@ -46,19 +63,29 @@ def validate(df: pd.DataFrame, *, expect_complete: bool = True) -> list[str]:
         problems.append(f"missing required columns: {missing}")
         return problems  # nothing else can be checked reliably
 
+    expected_engines = set(engines) if engines is not None else set(EXPECTED_ENGINES)
+    if expected_per_engine is not None:
+        per_engine = int(expected_per_engine)
+        expected_rows = per_engine * len(expected_engines)
+    else:
+        expected_rows = (
+            EXPECTED_ROWS
+            if expected_engines == EXPECTED_ENGINES
+            else (EXPECTED_ROWS // len(EXPECTED_ENGINES)) * len(expected_engines)
+        )
+        per_engine = expected_rows // len(expected_engines) if expected_engines else 0
+
     if expect_complete:
-        if len(df) != EXPECTED_ROWS:
-            problems.append(f"expected {EXPECTED_ROWS} rows, found {len(df)}")
+        if len(df) != expected_rows:
+            problems.append(f"expected {expected_rows} rows, found {len(df)}")
 
         found = set(df["engine"].unique())
-        if found != EXPECTED_ENGINES:
-            problems.append(f"expected engines {sorted(EXPECTED_ENGINES)}, found {sorted(found)}")
+        if found != expected_engines:
+            problems.append(f"expected engines {sorted(expected_engines)}, found {sorted(found)}")
 
         for engine, count in df["engine"].value_counts().items():
-            if count != EXPECTED_ROWS // len(EXPECTED_ENGINES):
-                problems.append(
-                    f"engine {engine} has {count} rows, expected {EXPECTED_ROWS // len(EXPECTED_ENGINES)}"
-                )
+            if count != per_engine:
+                problems.append(f"engine {engine} has {count} rows, expected {per_engine}")
 
         for col in KEY_METRICS:
             n_nan = int(df[col].isna().sum())
@@ -72,6 +99,13 @@ def validate(df: pd.DataFrame, *, expect_complete: bool = True) -> list[str]:
     return problems
 
 
+def _load_results_table(path: Path) -> pd.DataFrame:
+    if path.suffix.lower() == ".json":
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return pd.DataFrame(payload)
+    return pd.read_csv(path)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", nargs="?", default="results/unified_results_4engines_100obj.csv")
@@ -80,6 +114,18 @@ def main(argv=None) -> int:
         action="store_true",
         help="skip row-count/engine/NaN checks (for an intentionally incomplete run)",
     )
+    parser.add_argument(
+        "--engine",
+        action="append",
+        dest="engines",
+        help="expected engine name (repeatable; defaults to all 4 engines)",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="dataset manifest JSON whose count overrides expected rows per engine",
+    )
     args = parser.parse_args(argv)
 
     path = Path(args.csv)
@@ -87,8 +133,14 @@ def main(argv=None) -> int:
         print(f"FAIL: {path} not found")
         return 2
 
-    df = pd.read_csv(path)
-    problems = validate(df, expect_complete=not args.partial)
+    df = _load_results_table(path)
+    expected_per_engine = _manifest_count(args.manifest) if args.manifest is not None else None
+    problems = validate(
+        df,
+        expect_complete=not args.partial,
+        engines=args.engines,
+        expected_per_engine=expected_per_engine,
+    )
 
     if problems:
         print(f"FAIL: {path}")

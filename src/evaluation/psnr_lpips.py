@@ -29,6 +29,18 @@ def compute_psnr(img1: np.ndarray, img2: np.ndarray) -> float:
     return float(20.0 * np.log10(255.0 / np.sqrt(mse)))
 
 
+def compute_ssim(img1: np.ndarray, img2: np.ndarray) -> float:
+    """Compute SSIM between two RGB images in [0, 255] (SPAR3D paper parity, #398)."""
+    from skimage.metrics import structural_similarity
+
+    a = np.asarray(img1, dtype=np.float32)[..., :3]
+    b = np.asarray(img2, dtype=np.float32)[..., :3]
+    if a.max() <= 1.05 and b.max() <= 1.05:
+        a = a * 255.0
+        b = b * 255.0
+    return float(structural_similarity(a, b, channel_axis=-1, data_range=255.0))
+
+
 def _to_lpips_tensor(img):
     import torch
 
