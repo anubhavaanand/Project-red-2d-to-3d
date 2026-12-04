@@ -1291,8 +1291,6 @@ class BenchmarkRunner:
                     try:
                         _ck_p = self.output_dir / f"{engine_name.lower()}_results.json"
                         _ck_p.write_text(json.dumps(self.results, indent=2, default=str))
-                        _top_p = self.output_dir.parent / f"{engine_name.lower()}_results.json"
-                        _top_p.write_text(json.dumps(self.results, indent=2, default=str))
                     except Exception:
                         pass
                     print(

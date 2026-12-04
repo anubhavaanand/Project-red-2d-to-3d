@@ -70,6 +70,10 @@ from ..engines import (  # noqa: E402  (bootstrap above must run first)
     TrellisEngine,
     TriposrEngine,
 )
+from ..engines._outputs import EngineOutputError  # noqa: E402
+from ..engines.lgm_engine import LgmMeshExtractionError, LgmViewError  # noqa: E402
+from ..engines.spar3d_engine import Spar3dOutputError  # noqa: E402
+from ..engines.trellis_engine import TrellisOutputError  # noqa: E402
 from ..export.glb_exporter import export_glb  # noqa: E402
 from ..export.ply_exporter import export_ply  # noqa: E402
 from ..preprocessing.background_removal import BackgroundRemover  # noqa: E402
@@ -249,6 +253,10 @@ def health_check():
 
 @app.get("/engines")
 def list_engines():
+    # Engine metadata — single source of truth for /engines endpoint (API-13).
+    # Fields mirror AbstractEngine.get_engine_info() to avoid drift between
+    # hardcoded API metadata and engine implementations.
+    # Written as explicit list literal for AST-based testability.
     return [
         {
             "id": EngineType.TRIPOSR,
@@ -258,8 +266,8 @@ def list_engines():
                 "latency_approx": "<0.5s (A100) / ~1-2s (T4)",
                 "vram_approx": "4–6 GB (fp16)",
                 "output_format": "mesh (.glb)",
+                "output_formats": [],
             },
-            # API-03: what /predict returns when output_format is omitted.
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh"],
         },
@@ -271,6 +279,7 @@ def list_engines():
                 "latency_approx": "~5s total",
                 "vram_approx": "~10 GB (fp16)",
                 "output_format": "gaussians (.ply)",
+                "output_formats": [],
             },
             "default_output_format": "gaussians",
             "supported_output_formats": ["gaussians", "mesh"],
@@ -283,6 +292,7 @@ def list_engines():
                 "latency_approx": "~6.5–10s (A100)",
                 "vram_approx": "~16–24 GB (fp16)",
                 "output_format": "mesh (.glb) / gaussians (.ply)",
+                "output_formats": ["mesh (FlexiCubes @ 256^3)", "gaussian (SLAT)"],
             },
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh", "gaussians"],
@@ -295,6 +305,7 @@ def list_engines():
                 "latency_approx": "~37.5s (T4)",
                 "vram_approx": "~9.2 GB (T4)",
                 "output_format": "mesh (.glb) — point diffusion + DMTet + PBR",
+                "output_formats": [],
             },
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh"],
@@ -307,6 +318,7 @@ def list_engines():
                 "latency_approx": "~0.5s (A100) / ~1.5-2s (T4)",
                 "vram_approx": "~6–7 GB (low_vram_mode=True)",
                 "output_format": "mesh (.glb) — textured UV mesh (DMTet)",
+                "output_formats": [],
             },
             "default_output_format": "mesh",
             "supported_output_formats": ["mesh"],
@@ -465,6 +477,30 @@ async def predict(
         # Preserve deliberate 4xx/5xx responses (bad input, missing engine output).
         # Without this, they would be swallowed and rewritten as a generic 500.
         raise
+    except (LgmViewError, Spar3dOutputError, TrellisOutputError, EngineOutputError) as e:
+        # API-14: Engine output validation failures → 422 Unprocessable Entity
+        # These are not "bad input" (400) but rather the engine produced
+        # an unexpected payload that we cannot process.
+        logger.error("Engine output validation failed: %s", e)
+        raise HTTPException(status_code=422, detail=str(e)) from None
+    except LgmMeshExtractionError as e:
+        # API-14: LGM mesh extraction failure → 503 Service Unavailable
+        # The model loaded but the post-processing (marching cubes) failed.
+        logger.error("LGM mesh extraction failed: %s", e)
+        raise HTTPException(status_code=503, detail="Mesh extraction failed") from None
+    except RuntimeError as e:
+        # API-14: Runtime errors often indicate CUDA OOM or missing weights.
+        # Check for common patterns and map appropriately.
+        error_str = str(e).lower()
+        if "out of memory" in error_str or "cuda oom" in error_str:
+            logger.error("CUDA OOM: %s", e)
+            raise HTTPException(status_code=507, detail="GPU out of memory") from None
+        if "not found" in error_str or "no such file" in error_str or "weight" in error_str:
+            logger.error("Missing model weights: %s", e)
+            raise HTTPException(status_code=503, detail="Model weights not available") from None
+        # Other runtime errors → 500
+        logger.exception("Runtime error during inference (request_id=%s)", uuid.uuid4().hex)
+        raise HTTPException(status_code=500, detail="Inference runtime error") from None
     except Exception:
         # SECURITY: never return exception text to the client (paths, model and
         # library internals). Log the detail server-side with a request ID the
