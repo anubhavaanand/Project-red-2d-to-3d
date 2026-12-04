@@ -172,8 +172,26 @@ Upload `handpicked.txt` as a kernel input to reproduce the exact 100-object cata
 ```bash
 python scripts/merge_batches.py ../kaggle_runs/batch1_100obj_v35/outputs \
                                  ../kaggle_runs/batch2_100obj_v35/outputs
-python scripts/rebuild_figures.py        # set BENCH_ROOT if the repo is not in the default location
+python scripts/rebuild_figures.py        # --root/--csv/--gso-dir/--out-dir override the paths
 ```
+
+### Figure provenance
+
+`paper/` is gitignored (see `.gitignore`), so the rendered figures under
+`paper/figures/` are **not versioned**. The canonical, reviewable inputs are
+committed instead:
+
+- `results/unified_results_4engines.csv` — the 400-evaluation results the figures are drawn from.
+- `scripts/rebuild_figures.py` — the generator, pinned to the run directories in `ENGINE_QUAL_DIRS`.
+
+To identify the exact figure used for a paper revision, record the output of:
+
+```bash
+sha256sum paper/figures/qualitative_comparison.png paper/figures/gso10_3d_showcase.png
+```
+
+alongside the `code_sha` of the run in the paper's reproducibility notes. Reviewers
+can then re-run `rebuild_figures.py` against the same CSV and confirm the hashes match.
 
 ## Data
 
