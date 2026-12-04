@@ -19,6 +19,10 @@ def compute_psnr(img1: np.ndarray, img2: np.ndarray) -> float:
     """
     a = np.asarray(img1, dtype=np.float32)[..., :3]
     b = np.asarray(img2, dtype=np.float32)[..., :3]
+    # EVAL-20: validate shapes before subtracting to give a clear error
+    # instead of a broadcast failure.
+    if a.shape != b.shape:
+        raise ValueError(f"PSNR shape mismatch: {a.shape} vs {b.shape}")
     mse = float(np.mean((a - b) ** 2))
     if mse < 1e-10:
         return PSNR_CAP_DB
@@ -53,6 +57,9 @@ def compute_lpips(img1, img2) -> float:
         _lpips_vgg = lpips.LPIPS(net="vgg").eval()
     t1 = _to_lpips_tensor(img1)
     t2 = _to_lpips_tensor(img2)
+    # EVAL-20: validate spatial dimensions match before computing LPIPS
+    if t1.shape != t2.shape:
+        raise ValueError(f"LPIPS shape mismatch: {t1.shape} vs {t2.shape}")
     with torch.no_grad():
         dist = _lpips_vgg(t1, t2)
     return float(dist.item())
