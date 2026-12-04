@@ -126,6 +126,34 @@ def _apply_foreground_crop(engine, image):
         return image, error
 
 
+_SPAR3D_PRIMARY_REPO = "stabilityai/stable-point-aware-3d"
+_SPAR3D_PRIMARY_REV = "5699918cb34f55cd7d828493d2725f3038313761"
+_SPAR3D_MIRROR_REPO = "zimengxiong/Modelr-SPAR3D"
+_SPAR3D_MIRROR_REV = "af033552e8c7d25971c4fca69ab4c926f43b2ec2"
+
+
+def _load_spar3d_weights(spar3d_cls, repo_id: str, revision: str, low_vram_mode: bool):
+    """Download a pinned SPAR3D HF snapshot and load from the local directory.
+
+    Upstream ``SPAR3D.from_pretrained`` only accepts ``(pretrained_model_name_or_path,
+    config_name, weight_name, low_vram_mode)`` and rejects a ``revision`` kwarg, while
+    resolving any existing directory path directly via ``os.path.join(base_dir, path)``.
+    """
+    from huggingface_hub import snapshot_download
+
+    local_dir = snapshot_download(
+        repo_id=repo_id,
+        revision=revision,
+        allow_patterns=["config.yaml", "model.safetensors"],
+    )
+    return spar3d_cls.from_pretrained(
+        local_dir,
+        config_name="config.yaml",
+        weight_name="model.safetensors",
+        low_vram_mode=low_vram_mode,
+    )
+
+
 class Spar3dEngine(AbstractEngine):
     def __init__(
         self,
@@ -186,12 +214,11 @@ class Spar3dEngine(AbstractEngine):
 
             print(f"[SPAR3D] Loading model (low_vram_mode={self.low_vram_mode}) …")
             try:
-                self.model = SPAR3D.from_pretrained(
-                    "stabilityai/stable-point-aware-3d",
-                    config_name="config.yaml",
-                    weight_name="model.safetensors",
-                    low_vram_mode=self.low_vram_mode,
-                    revision="5699918cb34f55cd7d828493d2725f3038313761",  # pinned SHA
+                self.model = _load_spar3d_weights(
+                    SPAR3D,
+                    _SPAR3D_PRIMARY_REPO,
+                    _SPAR3D_PRIMARY_REV,
+                    self.low_vram_mode,
                 )
             except Exception as e:
                 # SECURITY: Only fall back to mirror if explicitly allowed
@@ -199,17 +226,16 @@ class Spar3dEngine(AbstractEngine):
 
                 if os.environ.get("SPAR3D_ALLOW_MIRROR", "0") == "1":
                     print(
-                        f"[SPAR3D] WARNING: Primary repo failed ({e}). Falling back to third-party mirror (zimengxiong/Modelr-SPAR3D)"
+                        f"[SPAR3D] WARNING: Primary repo failed ({e}). Falling back to third-party mirror ({_SPAR3D_MIRROR_REPO})"
                     )
                     print(
                         "[SPAR3D] WARNING: Third-party code will be executed. Set SPAR3D_ALLOW_MIRROR=0 to disable."
                     )
-                    self.model = SPAR3D.from_pretrained(
-                        "zimengxiong/Modelr-SPAR3D",
-                        config_name="config.yaml",
-                        weight_name="model.safetensors",
-                        low_vram_mode=self.low_vram_mode,
-                        revision="af033552e8c7d25971c4fca69ab4c926f43b2ec2",  # pinned SHA
+                    self.model = _load_spar3d_weights(
+                        SPAR3D,
+                        _SPAR3D_MIRROR_REPO,
+                        _SPAR3D_MIRROR_REV,
+                        self.low_vram_mode,
                     )
                 else:
                     raise RuntimeError(
