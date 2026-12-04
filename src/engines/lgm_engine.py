@@ -207,6 +207,7 @@ class LGMEngine(AbstractEngine):
         self.mv_pipeline = MVDreamPipeline.from_pretrained(
             _mv_local,
             torch_dtype=torch.float16,
+            trust_remote_code=True,
         ).to(self.device)
         self.mv_pipeline.scheduler = DDIMScheduler.from_config(self.mv_pipeline.scheduler.config)
         self.rays_embeddings = self.model.prepare_default_rays(
