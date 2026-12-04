@@ -224,12 +224,34 @@ class TriposrEngine(AbstractEngine):
         # SECURITY NOTE: TripoSR uses torch.load (pickle) internally for .ckpt files.
         # We cannot change this third-party loading mechanism, but we pin to a specific
         # revision (5b521936b01fbe1890f6f9baed0254ab6351c04a) to prevent tampering.
-        self.model = TSR.from_pretrained(
-            "stabilityai/TripoSR",
-            config_name="config.yaml",
-            weight_name="model.ckpt",
-            revision="5b521936b01fbe1890f6f9baed0254ab6351c04a",  # pinned SHA
-        )
+        import inspect
+
+        _rev = "5b521936b01fbe1890f6f9baed0254ab6351c04a"  # pinned SHA
+        if "revision" in inspect.signature(TSR.from_pretrained).parameters:
+            self.model = TSR.from_pretrained(
+                "stabilityai/TripoSR",
+                config_name="config.yaml",
+                weight_name="model.ckpt",
+                revision=_rev,
+            )
+        else:
+            from huggingface_hub import hf_hub_download
+
+            cfg_path = hf_hub_download(
+                repo_id="stabilityai/TripoSR",
+                filename="config.yaml",
+                revision=_rev,
+            )
+            hf_hub_download(
+                repo_id="stabilityai/TripoSR",
+                filename="model.ckpt",
+                revision=_rev,
+            )
+            self.model = TSR.from_pretrained(
+                str(Path(cfg_path).parent),
+                config_name="config.yaml",
+                weight_name="model.ckpt",
+            )
         self.model.renderer.set_chunk_size(self.chunk_size)
         self.model.to(self.device)
         self._resize_foreground = resize_foreground

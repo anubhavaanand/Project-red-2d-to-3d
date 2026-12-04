@@ -33,6 +33,7 @@ def ensure_gso_assets(
     *,
     num_samples: int | None = None,
     repo_id: str = DEFAULT_GSO_REPO,
+    revision: str | None = None,
     input_azimuth_deg: float = 20.0,
     input_elevation_deg: float = 15.0,
     eval_azimuth_deg: float = 65.0,
@@ -57,8 +58,13 @@ def ensure_gso_assets(
 
         token = os.environ.get("HF_TOKEN")
         api = HfApi(token=token)
+        dataset_rev = (
+            revision or getattr(api.dataset_info(repo_id, token=token), "sha", None) or "main"
+        )
         available_zips = {
-            f for f in api.list_repo_files(repo_id, repo_type="dataset") if f.endswith(".zip")
+            f
+            for f in api.list_repo_files(repo_id, repo_type="dataset", revision=dataset_rev)
+            if f.endswith(".zip")
         }
         absent_remote = [obj_id for obj_id in missing if f"{obj_id}.zip" not in available_zips]
         if absent_remote:
@@ -75,6 +81,7 @@ def ensure_gso_assets(
                             repo_id,
                             zname,
                             repo_type="dataset",
+                            revision=dataset_rev,
                             local_dir=zip_cache,
                             token=token,
                         )
