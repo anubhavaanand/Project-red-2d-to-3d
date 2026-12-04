@@ -77,6 +77,24 @@ def reorder_mv_views(mv_image) -> np.ndarray:
     return np.stack([np.asarray(mv_image[i]) for i in (1, 2, 3, 0)], axis=0)
 
 
+def _flatten_gaussians(gaussians_arr: np.ndarray) -> np.ndarray:
+    """Normalize LGM ``forward_gaussians`` output to ``(N, 14)`` float32.
+
+    Real ``LGM.forward_gaussians`` returns ``(B, N, 14)`` (3-D), while
+    synthetic or alternate feature grids may return ``(B, 14, H, W)`` (4-D).
+    """
+    g = np.asarray(gaussians_arr, dtype=np.float32)
+    if g.ndim == 3:
+        if g.shape[-1] != 14:
+            raise LgmMeshExtractionError(f"Expected 14 Gaussian channels, got shape {g.shape}")
+        return g.reshape(-1, 14)
+    if g.ndim == 4:
+        if g.shape[1] != 14:
+            raise LgmMeshExtractionError(f"Expected 14 Gaussian channels, got shape {g.shape}")
+        return g.transpose(0, 2, 3, 1).reshape(-1, 14)
+    raise LgmMeshExtractionError(f"Unexpected LGM gaussians shape: {g.shape}")
+
+
 # ENG-17: opacity thresholds used to build the foreground set, tried in order
 # until enough points survive. These are the values the published numbers were
 # produced with; they are configurable per engine instance.
@@ -295,13 +313,7 @@ class LGMEngine(AbstractEngine):
 
         t_unet = time.perf_counter()
 
-        g = gaussians.detach().cpu().numpy().astype(np.float32)
-        # LGM outputs (B, C, H, W) — reshape to (N, 14) where N = B*H*W
-        # For batch size 1: (1, 14, H, W) -> (H*W, 14)
-        # For batch size B: (B, 14, H, W) -> (B*H*W, 14)
-        B, C, H, W = g.shape
-        assert C == 14, f"Expected 14 channels, got {C}"
-        g = g.transpose(0, 2, 3, 1).reshape(-1, 14)  # (B, H, W, 14) -> (B*H*W, 14)
+        g = _flatten_gaussians(gaussians.detach().cpu().numpy())
 
         pos = g[:, 0:3]
         opa = g[:, 3:4]

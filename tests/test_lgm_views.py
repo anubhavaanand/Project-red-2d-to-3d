@@ -114,6 +114,28 @@ class TestWiring:
         src = inspect.getsource(lgm.LGMEngine.predict)
         assert "reorder_mv_views(mv_image)" in src
 
+
+class TestFlattenGaussians:
+    def test_3d_real_lgm_output(self, lgm):
+        arr = np.ones((1, 64, 14), dtype=np.float32)
+        out = lgm._flatten_gaussians(arr)
+        assert out.shape == (64, 14)
+        assert out.dtype == np.float32
+
+    def test_4d_grid_output(self, lgm):
+        arr = np.arange(1 * 14 * 2 * 3, dtype=np.float32).reshape(1, 14, 2, 3)
+        out = lgm._flatten_gaussians(arr)
+        assert out.shape == (6, 14)
+        assert out[0, 1] == arr[0, 1, 0, 0]
+
+    def test_wrong_channels_raises(self, lgm):
+        with pytest.raises(lgm.LgmMeshExtractionError, match="14 Gaussian channels"):
+            lgm._flatten_gaussians(np.zeros((1, 10, 12), dtype=np.float32))
+
+    def test_wrong_ndim_raises(self, lgm):
+        with pytest.raises(lgm.LgmMeshExtractionError, match="Unexpected LGM gaussians shape"):
+            lgm._flatten_gaussians(np.zeros((10, 14), dtype=np.float32))
+
     def test_no_blind_indexing_left_in_predict(self, lgm):
         import ast
         import inspect
