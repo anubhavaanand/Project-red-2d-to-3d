@@ -21,6 +21,7 @@ import pandas as pd
 import torch
 from PIL import Image
 
+from ..data.manifests import load_manifest
 from ..data.object_ids import load_object_ids
 from ..engines.base import AbstractEngine, Mesh3D, ReconstructionResult
 from ..preprocessing.background_removal import BackgroundRemover
@@ -51,6 +52,7 @@ class GSOSample:
     gt_novel_Views: list[Path] = field(default_factory=list)
     gt_points: np.ndarray | None = None
     gt_colors: np.ndarray | None = None
+    regime: str | None = None
 
 
 # EVAL-13: the ICP search subsamples both clouds to this many points, while the
@@ -213,24 +215,8 @@ def _validate_against_manifest(root: Path, manifest_path: str | Path) -> list[st
     the dataset does not have, or is missing an object the dataset does have.
     """
     path = Path(manifest_path)
-    if not path.is_file():
-        raise RuntimeError(f"[GSO Loader] manifest not found: {path}")
-
-    try:
-        manifest = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"[GSO Loader] cannot read manifest {path}: {exc}") from exc
-
-    ids = manifest.get("object_ids")
-    if not isinstance(ids, list) or not ids:
-        raise RuntimeError(f"[GSO Loader] manifest {path} has no object_ids list")
-
-    declared = manifest.get("count")
-    if isinstance(declared, int) and declared != len(ids):
-        raise RuntimeError(
-            f"[GSO Loader] manifest {path} declares count={declared} "
-            f"but lists {len(ids)} object_ids"
-        )
+    manifest = load_manifest(path)
+    ids = list(manifest["object_ids"])
 
     on_disk = {d.name for d in root.iterdir() if d.is_dir()} if root.is_dir() else set()
     missing = [o for o in ids if o not in on_disk]
@@ -271,8 +257,12 @@ def load_gso_samples(
     # directories and never read it, so it could drift from the dataset silently.
     # When a manifest is supplied, validate the dataset against it before use.
     manifest_ids: list[str] | None = None
+    regimes_map: dict[str, str] = {}
     if manifest_path is not None:
         manifest_ids = _validate_against_manifest(root, manifest_path)
+        raw_regimes = load_manifest(manifest_path).get("regimes")
+        if isinstance(raw_regimes, dict):
+            regimes_map = {str(k): str(v) for k, v in raw_regimes.items()}
 
     samples: list[GSOSample] = []
     # DATA-07: when a manifest is supplied, drive the run from its object_ids so
@@ -372,6 +362,7 @@ def load_gso_samples(
                 gt_novel_Views=novel_views,
                 gt_points=gt_points,
                 gt_colors=gt_colors,
+                regime=regimes_map.get(obj_dir.name),
             )
         )
 
@@ -887,11 +878,13 @@ class BenchmarkRunner:
         alignment_subsample_points: int = ALIGNMENT_SUBSAMPLE_POINTS,
         protocol: ProtocolConfig = DEFAULT_PROTOCOL,
         max_retries: int = 2,
+        manifest_path: str | Path | None = None,
     ):
         self.dataset_path = Path(dataset_path)
         self.engines = engines
         self.num_samples = num_samples
         self.object_ids = object_ids
+        self.manifest_path = Path(manifest_path) if manifest_path is not None else None
         self.num_points = num_points
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -954,6 +947,7 @@ class BenchmarkRunner:
             num_samples=self.num_samples,
             num_gt_points=self.num_points,
             object_ids=self.object_ids,
+            manifest_path=self.manifest_path,
         )
         if not samples:
             raise RuntimeError(f"No valid GSO samples found in {self.dataset_path}")
@@ -1094,6 +1088,8 @@ class BenchmarkRunner:
                         "vram_peak_gb": round(vram_gb, 2),
                         "vram_reserved_gb": round(vram_reserved_gb, 2),
                     }
+                    if sample.regime is not None:
+                        row["regime"] = sample.regime
 
                     aligned_for_render: Mesh3D | None = None
                     if recon.mesh is not None and sample.gt_points is not None:
@@ -1250,15 +1246,16 @@ class BenchmarkRunner:
                     tb = traceback.format_exc()
                     print(f"FAILED: {err_type}: {e}")
                     print(tb)
-                    self.results.append(
-                        {
-                            "engine": engine_name,
-                            "sample_id": sample.sample_id,
-                            "error": str(e),
-                            "error_type": err_type,
-                            "traceback": tb,
-                        }
-                    )
+                    err_row = {
+                        "engine": engine_name,
+                        "sample_id": sample.sample_id,
+                        "error": str(e),
+                        "error_type": err_type,
+                        "traceback": tb,
+                    }
+                    if sample.regime is not None:
+                        err_row["regime"] = sample.regime
+                    self.results.append(err_row)
 
             try:
                 self.save_results(f"{engine_name.lower()}_results.json")
