@@ -18,6 +18,7 @@ from PIL import Image
 from .manifests import manifest_object_ids
 
 DEFAULT_GSO_REPO = "suvadityamuk/google-scanned-objects-raw"
+FUEL_GSO_BASE = "https://fuel.gazebosim.org/1.0/GoogleResearch/models"
 
 
 def _has_mesh_dir(obj_dir: Path) -> bool:
@@ -25,6 +26,53 @@ def _has_mesh_dir(obj_dir: Path) -> bool:
     if not meshes.is_dir():
         return False
     return bool(list(meshes.glob("*.obj")) or list(meshes.glob("*.ply")))
+
+
+def _download_fuel_zip(obj_id: str, dest_dir: Path) -> str:
+    """Download an official Google Research GSO zip from Gazebo Fuel (no auth needed)."""
+    import urllib.parse
+    import urllib.request
+
+    q = urllib.parse.quote(obj_id, safe="")
+    url = f"{FUEL_GSO_BASE}/{q}/1/{q}.zip"
+    if not url.startswith("https://"):
+        raise ValueError(f"Refusing non-HTTPS URL: {url}")
+    out_zip = dest_dir / f"{obj_id}.zip"
+    req = urllib.request.Request(url, headers={"User-Agent": "image-to-3d-benchmark/1.0"})
+    last_err: Exception | None = None
+    for attempt in range(1, 5):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
+                out_zip.write_bytes(resp.read())
+            return str(out_zip)
+        except Exception as exc:
+            last_err = exc
+            print(f"[GSO Ingest] Fuel retry {attempt}/4 for {obj_id}: {exc}")
+    raise RuntimeError(f"Failed downloading {obj_id} from Gazebo Fuel ({url})") from last_err
+
+
+def _extract_mesh_archive(zp: str, zname: str, obj_id: str, root: Path) -> None:
+    with tempfile.TemporaryDirectory() as extract_dir:
+        extract_root = Path(extract_dir).resolve()
+        with zipfile.ZipFile(zp) as zf:
+            for member in zf.infolist():
+                target = (extract_root / member.filename).resolve()
+                if not target.is_relative_to(extract_root):
+                    raise ValueError(f"Unsafe path in archive {zname}: {member.filename}")
+            zf.extractall(extract_dir)
+        hits = list(extract_root.rglob("*.obj")) + list(extract_root.rglob("*.ply"))
+        if not hits:
+            raise RuntimeError(f"Archive {zname} contained no .obj/.ply mesh")
+        mdir = root / obj_id / "meshes"
+        mdir.mkdir(parents=True, exist_ok=True)
+        for hit in hits:
+            shutil.copy2(hit, mdir / hit.name)
+        for sib in hits[0].parent.iterdir():
+            if sib.suffix.lower() in (".mtl", ".png", ".jpg", ".jpeg"):
+                shutil.copy2(sib, mdir / sib.name)
+        for tex in extract_root.rglob("*.png"):
+            if not (mdir / tex.name).exists():
+                shutil.copy2(tex, mdir / tex.name)
 
 
 def ensure_gso_assets(
@@ -54,62 +102,65 @@ def ensure_gso_assets(
 
     missing = [obj_id for obj_id in target_ids if not _has_mesh_dir(root / obj_id)]
     if missing:
-        from huggingface_hub import HfApi, hf_hub_download
+        use_fuel_first = repo_id in (DEFAULT_GSO_REPO, "fuel")
+        hf_api = None
+        hf_rev = revision
+        hf_token = os.environ.get("HF_TOKEN")
 
-        token = os.environ.get("HF_TOKEN")
-        api = HfApi(token=token)
-        dataset_rev = (
-            revision or getattr(api.dataset_info(repo_id, token=token), "sha", None) or "main"
-        )
-        available_zips = {
-            f
-            for f in api.list_repo_files(repo_id, repo_type="dataset", revision=dataset_rev)
-            if f.endswith(".zip")
-        }
-        absent_remote = [obj_id for obj_id in missing if f"{obj_id}.zip" not in available_zips]
-        if absent_remote:
-            raise RuntimeError(f"GSO zips missing upstream in {repo_id}: {absent_remote}")
+        def _ensure_hf_ready():
+            nonlocal hf_api, hf_rev
+            from huggingface_hub import HfApi, hf_hub_download
+
+            if hf_api is None:
+                hf_api = HfApi(token=hf_token)
+                hf_rev = (
+                    hf_rev
+                    or getattr(hf_api.dataset_info(repo_id, token=hf_token), "sha", None)
+                    or "main"
+                )
+                available_zips = {
+                    f
+                    for f in hf_api.list_repo_files(repo_id, repo_type="dataset", revision=hf_rev)
+                    if f.endswith(".zip")
+                }
+                absent = [oid for oid in missing if f"{oid}.zip" not in available_zips]
+                if absent:
+                    raise RuntimeError(f"GSO zips missing upstream in {repo_id}: {absent}")
+            return hf_hub_download
 
         with tempfile.TemporaryDirectory(prefix="gso_zips_") as zip_cache:
+            zip_cache_dir = Path(zip_cache)
             for idx, obj_id in enumerate(missing, start=1):
                 zname = f"{obj_id}.zip"
-                last_err: Exception | None = None
                 zp: str | None = None
-                for attempt in range(1, 5):
+                if use_fuel_first:
                     try:
-                        zp = hf_hub_download(
-                            repo_id,
-                            zname,
-                            repo_type="dataset",
-                            revision=dataset_rev,
-                            local_dir=zip_cache,
-                            token=token,
+                        zp = _download_fuel_zip(obj_id, zip_cache_dir)
+                    except Exception as fuel_exc:
+                        print(
+                            f"[GSO Ingest] Fuel failed for {obj_id}, falling back to {repo_id}: {fuel_exc}"
                         )
-                        break
-                    except Exception as exc:
-                        last_err = exc
-                        print(f"[GSO Ingest] retry {attempt}/4 for {zname}: {exc}")
                 if zp is None:
-                    raise RuntimeError(f"Failed downloading {zname}") from last_err
+                    hf_hub_download = _ensure_hf_ready()
+                    last_err: Exception | None = None
+                    for attempt in range(1, 5):
+                        try:
+                            zp = hf_hub_download(
+                                repo_id,
+                                zname,
+                                repo_type="dataset",
+                                revision=hf_rev,
+                                local_dir=zip_cache,
+                                token=hf_token,
+                            )
+                            break
+                        except Exception as exc:
+                            last_err = exc
+                            print(f"[GSO Ingest] retry {attempt}/4 for {zname}: {exc}")
+                    if zp is None:
+                        raise RuntimeError(f"Failed downloading {zname}") from last_err
 
-                with tempfile.TemporaryDirectory() as extract_dir:
-                    with zipfile.ZipFile(zp) as zf:
-                        zf.extractall(extract_dir)
-                    hits = list(Path(extract_dir).rglob("*.obj")) + list(
-                        Path(extract_dir).rglob("*.ply")
-                    )
-                    if not hits:
-                        raise RuntimeError(f"Archive {zname} contained no .obj/.ply mesh")
-                    mdir = root / obj_id / "meshes"
-                    mdir.mkdir(parents=True, exist_ok=True)
-                    for hit in hits:
-                        shutil.copy2(hit, mdir / hit.name)
-                    for sib in hits[0].parent.iterdir():
-                        if sib.suffix.lower() in (".mtl", ".png", ".jpg", ".jpeg"):
-                            shutil.copy2(sib, mdir / sib.name)
-                    for tex in Path(extract_dir).rglob("*.png"):
-                        if not (mdir / tex.name).exists():
-                            shutil.copy2(tex, mdir / tex.name)
+                _extract_mesh_archive(zp, zname, obj_id, root)
                 if idx % 10 == 0 or idx == len(missing):
                     print(f"[GSO Ingest] [{idx}/{len(missing)}] Prepared {obj_id}")
 

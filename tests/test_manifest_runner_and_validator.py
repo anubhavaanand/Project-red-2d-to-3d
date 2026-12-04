@@ -139,3 +139,46 @@ class TestPerEngineAndSmokeValidation:
         )
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert "PASS:" in proc.stdout
+
+
+class TestFuelIngestFallback:
+    def test_download_fuel_zip_and_extract(self, tmp_path, monkeypatch):
+        import io
+        import urllib.request
+        import zipfile
+
+        from src.data.gso_ingest import _download_fuel_zip, _extract_mesh_archive
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("meshes/model.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+            zf.writestr("materials/textures/texture.png", b"\x89PNG\r\n\x1a\n")
+        raw_zip = buf.getvalue()
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return raw_zip
+
+        seen = {}
+
+        def _fake_urlopen(req, timeout=60):
+            seen["url"] = req.full_url
+            return _FakeResp()
+
+        monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+        zip_path = _download_fuel_zip("Dino_3", tmp_path)
+        assert (
+            seen["url"]
+            == "https://fuel.gazebosim.org/1.0/GoogleResearch/models/Dino_3/1/Dino_3.zip"
+        )
+
+        ds_root = tmp_path / "gso"
+        _extract_mesh_archive(zip_path, "Dino_3.zip", "Dino_3", ds_root)
+        assert (ds_root / "Dino_3" / "meshes" / "model.obj").is_file()
+        assert (ds_root / "Dino_3" / "meshes" / "texture.png").is_file()
