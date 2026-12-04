@@ -2,7 +2,6 @@
   "schema": "gso1000-manifest/v1",
   "mode": "preview",
   "source": "suvadityamuk/google-scanned-objects-raw",
-  "catalog_verified_date": "2026-10-22",
   "seed": 42,
   "target": 1000,
   "selection_rule": "forced=handpicked_100 (incl. CANONICAL_10) if valid; fill=Random(42) sample of remaining valid",

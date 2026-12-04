@@ -70,7 +70,7 @@ def load_forced(handpicked_path: Path, pool: set[str]) -> list[str]:
     return hp
 
 
-def valid_ids_from_report(report_path: Path) -> tuple[set[str], dict[str, dict]]:
+def valid_ids_from_report(report_path: Path) -> tuple[set[str], dict[str, dict], str | None]:
     rep = json.loads(report_path.read_text(encoding="utf-8"))
     ok: set[str] = set()
     meta: dict[str, dict] = {}
@@ -81,7 +81,7 @@ def valid_ids_from_report(report_path: Path) -> tuple[set[str], dict[str, dict]]
         meta[oid] = o
         if o.get("ok") is True:
             ok.add(oid)
-    return ok, meta
+    return ok, meta, rep.get("checked_at")
 
 
 def select(
@@ -157,12 +157,13 @@ def main() -> None:
     forced = load_forced(args.handpicked, set(pool))
 
     if args.validation_report:
-        valid, meta = valid_ids_from_report(args.validation_report)
+        valid, meta, checked_at = valid_ids_from_report(args.validation_report)
         uncovered = [p for p in pool if p not in meta]
         mode = "final"
         default_out = here / "manifest_1000.json"
     else:
         valid, meta, uncovered = set(pool), {}, []
+        checked_at = None
         mode = "preview"
         default_out = here / "manifest_1000.preview.json"
 
@@ -173,7 +174,6 @@ def main() -> None:
         "schema": "gso1000-manifest/v1",
         "mode": mode,
         "source": MIRROR,
-        "catalog_verified_date": "2026-10-22",
         "seed": args.seed,
         "target": TARGET,
         "selection_rule": (
@@ -182,6 +182,10 @@ def main() -> None:
         ),
         "counts": stats,
         "object_ids": manifest,
+        # DATA-08: catalog_verified_date is a checked fact, not a constant.
+        # In final mode it comes from the validation report's checked_at;
+        # in preview mode no validation happened, so omit it entirely.
+        **({"catalog_verified_date": checked_at} if checked_at else {}),
         # DATA-03: a preview is a dry run. counts.validated_ok equals the pool
         # size because nothing was validated, which reads like a real result.
         # Say so in the artefact itself.
