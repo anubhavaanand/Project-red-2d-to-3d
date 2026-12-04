@@ -60,7 +60,8 @@ def merge_all(search_dirs):
     for d in search_dirs:
         for p in sorted(Path(d).rglob("*_results.json")):
             try:
-                data = json.load(open(p))
+                with open(p) as f:
+                    data = json.load(f)
                 for r in data:
                     key = (r.get("engine"), r.get("sample_id"))
                     # TOOL-10: require a finite chamfer_distance. Only checking
