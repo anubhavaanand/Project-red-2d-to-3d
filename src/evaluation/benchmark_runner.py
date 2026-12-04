@@ -1100,8 +1100,9 @@ class BenchmarkRunner:
                         "vram_peak_gb": round(vram_gb, 2),
                         "vram_reserved_gb": round(vram_reserved_gb, 2),
                     }
-                    if sample.regime is not None:
-                        row["regime"] = sample.regime
+                    _regime = getattr(sample, "regime", None)
+                    if _regime is not None:
+                        row["regime"] = _regime
 
                     aligned_for_render: Mesh3D | None = None
                     if recon.mesh is not None and sample.gt_points is not None:
@@ -1297,8 +1298,9 @@ class BenchmarkRunner:
                         "error_type": err_type,
                         "traceback": tb,
                     }
-                    if sample.regime is not None:
-                        err_row["regime"] = sample.regime
+                    _regime = getattr(sample, "regime", None)
+                    if _regime is not None:
+                        err_row["regime"] = _regime
                     self.results.append(err_row)
 
             try:

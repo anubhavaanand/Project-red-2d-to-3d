@@ -80,7 +80,8 @@ class TestRunnerManifestWiring:
         arg_names = [a.arg for a in init.args.args]
         assert "manifest_path" in arg_names
         assert "manifest_path=self.manifest_path" in src
-        assert 'row["regime"] = sample.regime' in src
+        assert 'getattr(sample, "regime", None)' in src
+        assert 'row["regime"] = _regime' in src
 
     def test_load_gso_samples_attaches_regime(self, tmp_path):
         pytest.importorskip("torch")
