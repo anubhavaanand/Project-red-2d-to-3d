@@ -122,7 +122,9 @@ def _ensure_pyopengl_compat() -> None:
         pass
 
 
-_ensure_pyopengl_compat()
+# EVAL-35: the patch used to run at import time, which is an import side effect
+# and can mask a genuinely broken OpenGL install. It is now called explicitly
+# before the first render (see _offscreen_renderer call sites).
 
 
 def _find_gso_texture_image(tm, mesh_path: str | Path | None = None) -> Image.Image | None:
