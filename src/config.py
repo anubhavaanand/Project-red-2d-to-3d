@@ -24,7 +24,7 @@ class EngineConfig(BaseModel):
 
 
 class ExportConfig(BaseModel):
-    format: str = Field(default="glb", pattern="^(glb|ply|obj)$")
+    format: str = Field(default="glb", pattern="^(glb|ply)$")
     output_dir: str = Field(default="./outputs")
 
 
