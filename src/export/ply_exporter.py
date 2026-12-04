@@ -62,11 +62,13 @@ def export_ply(gaussians: GaussianCloud, filepath: str) -> None:
         gaussians.sh_coeffs,
     )
 
-    # Scale attributes
+    # Scale attributes (3DGS PLY stores log-space scales)
     if gaussians.scales is not None:
         scales = np.asarray(gaussians.scales, dtype=np.float32)
         if scales.ndim == 1:
             scales = np.tile(scales[:, None], (1, 3))
+        if getattr(gaussians, "scale_convention", "log") == "linear":
+            scales = np.log(np.clip(scales, 1e-8, None))
     else:
         scales = np.zeros((n, 3), dtype=np.float32)
 
@@ -76,11 +78,14 @@ def export_ply(gaussians: GaussianCloud, filepath: str) -> None:
     else:
         rot = np.zeros((n, 4), dtype=np.float32)
 
-    # Opacity
+    # Opacity (3DGS PLY stores pre-sigmoid logits)
     if gaussians.opacities is not None:
         opacities = np.asarray(gaussians.opacities, dtype=np.float32)
         if opacities.ndim == 1:
             opacities = opacities[:, None]
+        if getattr(gaussians, "opacity_convention", "logit") == "linear":
+            p = np.clip(opacities, 1e-6, 1.0 - 1e-6)
+            opacities = np.log(p / (1.0 - p))
     else:
         opacities = np.ones((n, 1), dtype=np.float32)
 

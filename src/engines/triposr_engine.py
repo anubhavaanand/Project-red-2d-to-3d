@@ -162,10 +162,21 @@ def _orient_outward(mesh_obj, check_winding: bool = False) -> str:
 
 
 class TriposrEngine(AbstractEngine):
-    def __init__(self, device: str = "cuda", chunk_size: int = 8192, resolution: int = 256):
+    def __init__(
+        self,
+        device: str = "cuda",
+        chunk_size: int = 8192,
+        resolution: int = 256,
+        surface_color_only: bool = False,
+        bake_texture: bool = False,
+        texture_resolution: int = 1024,
+    ):
         self.device = device
         self.chunk_size = chunk_size
         self.resolution = resolution
+        self.surface_color_only = surface_color_only
+        self.bake_texture = bake_texture
+        self.texture_resolution = int(texture_resolution)
         self.model = None
         self._resize_foreground = None
 
@@ -242,8 +253,12 @@ class TriposrEngine(AbstractEngine):
         # default configuration is bit-identical to before.
         nominal_radius = 0.5
         offset_scale = radius / nominal_radius if nominal_radius else 1.0
-        offsets = [0.0, -0.002 * offset_scale, -0.005 * offset_scale]
-        base_weights = [0.60, 0.25, 0.15]
+        if self.surface_color_only:
+            offsets = [0.0]
+            base_weights = [1.0]
+        else:
+            offsets = [0.0, -0.002 * offset_scale, -0.005 * offset_scale]
+            base_weights = [0.60, 0.25, 0.15]
         color_accum = np.zeros((len(verts), 3), dtype=np.float32)
         weight_accum = np.zeros((len(verts), 1), dtype=np.float32)
         surf_density = None
@@ -315,6 +330,29 @@ class TriposrEngine(AbstractEngine):
             print(f"[TripoSR] Orientation check skipped: {type(e).__name__}: {e}")
 
         vertex_colors = None
+        uv_coords = None
+        texture_map = None
+        if self.bake_texture:
+            try:
+                from tsr.bake_texture import bake_texture as tsr_bake_texture
+
+                bake_out = tsr_bake_texture(
+                    mesh_obj, self.model, scene_codes[0], self.texture_resolution
+                )
+                vmapping = np.asarray(bake_out["vmapping"], dtype=np.int64)
+                indices = np.asarray(bake_out["indices"], dtype=np.int64)
+                uvs = np.asarray(bake_out["uvs"], dtype=np.float32)
+                tex_rgba = np.clip(np.asarray(bake_out["colors"], dtype=np.float32), 0.0, 1.0)
+                mesh_obj = trimesh.Trimesh(
+                    vertices=np.asarray(mesh_obj.vertices, dtype=np.float32)[vmapping],
+                    faces=indices,
+                    process=False,
+                )
+                uv_coords = uvs
+                texture_map = Image.fromarray((tex_rgba * 255.0).astype(np.uint8), mode="RGBA")
+            except Exception as be:
+                print(f"[TripoSR] Texture baking fallback ({be})")
+
         try:
             vertex_colors = self._query_interior_vertex_colors(mesh_obj, scene_codes[0])
         except Exception:
@@ -334,6 +372,8 @@ class TriposrEngine(AbstractEngine):
             vertices=np.asarray(mesh_obj.vertices, dtype=np.float32),
             faces=np.asarray(mesh_obj.faces, dtype=np.int64),
             vertex_colors=vertex_colors,
+            uv_coords=uv_coords,
+            texture_map=texture_map,
         )
         # ENG-42: validate at the source rather than in export/rendering.
         result_mesh.validate()
@@ -347,6 +387,9 @@ class TriposrEngine(AbstractEngine):
                 "vertex_count": len(result_mesh.vertices),
                 "face_count": len(result_mesh.faces),
                 "has_vertex_colors": vertex_colors is not None,
+                "has_uv_texture": uv_coords is not None and texture_map is not None,
+                "surface_color_only": self.surface_color_only,
+                "bake_texture": self.bake_texture,
             },
         )
 
@@ -355,5 +398,6 @@ class TriposrEngine(AbstractEngine):
             "name": "TripoSR",
             "paper": "arXiv:2403.02151",
             "hf_repo": "stabilityai/TripoSR",
+            "canonical_bounds": "[-0.87, 0.87]^3",
             "output_format": "mesh (Marching Cubes @ 256^3)",
         }

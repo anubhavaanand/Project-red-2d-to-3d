@@ -32,6 +32,7 @@ from .metrics import (
     compute_psnr,
     normalize_point_cloud,
 )
+from .psnr_lpips import compute_ssim
 
 GSO_ZUP_TO_YUP_4X4 = np.array(
     [
@@ -389,6 +390,8 @@ class ProtocolConfig:
     icp_iterations: int = 5
     alignment_yaw_steps: int = 12
     visual_yaw_steps: int = 24
+    use_vis_transform_for_metrics: bool = False
+    include_input_view_metrics: bool = False
 
 
 DEFAULT_PROTOCOL = ProtocolConfig()
@@ -507,6 +510,8 @@ def align_mesh_to_gt(
     gt_tree = cKDTree(g_sub)
 
     best_cd = float("inf")
+    best_R = np.eye(3, dtype=np.float32)
+    best_t = np.zeros(3, dtype=np.float32)
 
     for R_init in _candidate_rotations(protocol.alignment_yaw_steps):
         R_total = R_init.copy()
@@ -535,6 +540,8 @@ def align_mesh_to_gt(
         cd = float(np.mean(d_p2g) + np.mean(d_g2p))
         if cd < best_cd:
             best_cd = cd
+            best_R = R_total
+            best_t = t_total
 
     # Upright-locked + color-aware alignment for visual mesh rendering so novel views
     # never flip upside-down, 90-deg sideways, or 180-deg backwards on symmetric shapes.
@@ -579,7 +586,12 @@ def align_mesh_to_gt(
             best_R_vis = R_total
             best_t_vis = t_total
 
-    aligned_pts = (pred_pts @ best_R_vis.T) + best_t_vis
+    # EVAL-02 gate (#384): by default score 3D geometry under the minimum-CD
+    # 72-pose transform (best_R, best_t), while orienting visual renders upright.
+    metric_R, metric_t = (
+        (best_R_vis, best_t_vis) if protocol.use_vis_transform_for_metrics else (best_R, best_t)
+    )
+    aligned_pts = (pred_pts @ metric_R.T) + metric_t
     aligned_verts = (norm_verts @ best_R_vis.T) + best_t_vis
     aligned_mesh = Mesh3D(
         vertices=aligned_verts.astype(np.float32),
@@ -1164,9 +1176,41 @@ class BenchmarkRunner:
                         if pred_render is not None and gt_render is not None:
                             row["psnr"] = compute_psnr(pred_render, gt_render)
                             row["lpips"] = compute_lpips(pred_render, gt_render)
+                            row["ssim"] = compute_ssim(pred_render, gt_render)
                         else:
                             row["psnr"] = np.nan
                             row["lpips"] = np.nan
+                            row["ssim"] = np.nan
+
+                        if (
+                            self.protocol.include_input_view_metrics
+                            and sample.gt_mesh_path
+                            and sample.gt_mesh_path.exists()
+                        ):
+                            pred_in_hi = render_novel_view_same_bg(
+                                render_target,
+                                azimuth_deg=20.0,
+                                elevation_deg=15.0,
+                                resolution=512,
+                                white_bg=True,
+                                already_normalized=(aligned_for_render is not None),
+                            )
+                            gt_in_hi = self._render_gt_novel(
+                                sample.gt_mesh_path,
+                                azimuth_deg=20.0,
+                                elevation_deg=15.0,
+                                resolution=512,
+                            )
+                            if pred_in_hi is not None and gt_in_hi is not None:
+                                pred_in = np.array(
+                                    Image.fromarray(pred_in_hi).resize((256, 256), Image.LANCZOS)
+                                )
+                                gt_in = np.array(
+                                    Image.fromarray(gt_in_hi).resize((256, 256), Image.LANCZOS)
+                                )
+                                row["psnr_input_view"] = compute_psnr(pred_in, gt_in)
+                                row["lpips_input_view"] = compute_lpips(pred_in, gt_in)
+                                row["ssim_input_view"] = compute_ssim(pred_in, gt_in)
 
                         if pred_render_hi is not None:
                             qdir = self.output_dir / "qualitative" / sample.sample_id

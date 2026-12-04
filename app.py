@@ -221,7 +221,7 @@ def _get_engine(name: str):
         if name == "TripoSR":
             e = engine_cls(device=DEVICE)
         elif name == "TRELLIS":
-            e = engine_cls(device=DEVICE, output_format="mesh", slat_steps=8, sparse_steps=8)
+            e = engine_cls(device=DEVICE, output_format="mesh", slat_steps=12, sparse_steps=12)
         elif name == "LGM":
             e = engine_cls(device=DEVICE)
         elif name == "SPAR3D":
@@ -301,11 +301,11 @@ def generate_3d(
             remover = _get_bg_remover()
             image = remover.remove(image)
         else:
-            # Ensure white background if RGBA
-            if image.mode == "RGBA":
-                white = Image.new("RGB", image.size, "WHITE")
-                white.paste(image, mask=image.split()[3])
-                image = white
+            # Issue #383: preserve input alpha channel when remove_bg=False so
+            # each engine uses its native background compositing (0.5 grey /
+            # white / black) instead of triggering opaque fallback masking.
+            if "A" in image.getbands():
+                image = image.convert("RGBA")
 
         # 2. Run engine
         status = f"Running {engine_name}…"

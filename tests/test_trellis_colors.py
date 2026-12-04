@@ -91,3 +91,40 @@ class TestSourceContract:
 
     def test_engine_parses(self):
         ast.parse(ENGINE.read_text())
+
+
+class TestShDcToRgb:
+    """Issue #380: TRELLIS SLatGaussianDecoder stores SH DC, not RGB."""
+
+    def test_zero_sh_dc_maps_to_mid_grey(self):
+        fn_ns = {"np": np}
+        src = ENGINE.read_text()
+        tree = ast.parse(src)
+        nodes = [
+            n
+            for n in tree.body
+            if (
+                isinstance(n, ast.Assign)
+                and any(getattr(t, "id", "") == "_SH_C0" for t in n.targets)
+            )
+            or (isinstance(n, ast.FunctionDef) and n.name == "_sh_dc_to_rgb")
+        ]
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(ENGINE), "exec"), fn_ns)
+        fn = fn_ns["_sh_dc_to_rgb"]
+
+        mid = fn(np.zeros((2, 3), dtype=np.float32))
+        assert np.allclose(mid, 0.5)
+
+        sh_c0 = 0.28209479177387814
+        white_sh = np.full((1, 3), 0.5 / sh_c0, dtype=np.float32)
+        black_sh = np.full((1, 3), -0.5 / sh_c0, dtype=np.float32)
+        assert np.allclose(fn(white_sh), 1.0, atol=1e-5)
+        assert np.allclose(fn(black_sh), 0.0, atol=1e-5)
+
+        bounded = fn(np.array([[10.0, -10.0, 0.0]], dtype=np.float32))
+        assert np.all(bounded <= 1.0)
+        assert np.all(bounded >= 0.0)
+
+    def test_knn_block_uses_sh_dc_to_rgb(self):
+        src = ENGINE.read_text()
+        assert "_sh_dc_to_rgb(" in src
