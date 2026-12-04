@@ -55,6 +55,13 @@ class TestReordering:
         assert out.shape == (4, 2, 2, 3)
         assert float(out[0].flat[0]) == 1.0
 
+    def test_accepts_4d_ndarray_5_views(self, lgm):
+        """Real ImageDream returns a (5, H, W, 3) ndarray; reorder first four."""
+        arr = np.stack(_views(5), axis=0)
+        out = lgm.reorder_mv_views(arr)
+        assert out.shape == (4, 2, 2, 3)
+        assert [float(out[i].flat[0]) for i in range(4)] == [1.0, 2.0, 3.0, 0.0]
+
     def test_single_channel_views(self, lgm):
         views = [np.full((2, 2, 1), i, dtype=np.float32) for i in range(4)]
         assert lgm.reorder_mv_views(views).shape == (4, 2, 2, 1)
@@ -64,6 +71,15 @@ class TestRejectsBadPayloads:
     def test_too_few_views_raises(self, lgm):
         with pytest.raises(lgm.LgmViewError, match="expected 4 views"):
             lgm.reorder_mv_views(_views(3))
+
+    def test_3d_single_image_ndarray_raises(self, lgm):
+        """A single (H, W, C) image must not be mistaken for >=4 views."""
+        with pytest.raises(lgm.LgmViewError, match="expected 4 views"):
+            lgm.reorder_mv_views(np.zeros((8, 8, 3), dtype=np.float32))
+
+    def test_4d_ndarray_too_few_views_raises(self, lgm):
+        with pytest.raises(lgm.LgmViewError, match="expected 4 views"):
+            lgm.reorder_mv_views(np.zeros((3, 8, 8, 3), dtype=np.float32))
 
     def test_empty_raises(self, lgm):
         with pytest.raises(lgm.LgmViewError):
