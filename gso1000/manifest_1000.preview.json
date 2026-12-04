@@ -19,7 +19,7 @@
   "warnings": [
     "PREVIEW: no validation report was supplied, so every pool object is assumed valid (counts.validated_ok == counts.pool). Do not consume this manifest without running validation."
   ],
-  "objects": [
+  "object_ids": [
     "11pro_SL_TRX_FG",
     "2_of_Jenga_Classic_Game",
     "30_CONSTRUCTION_SET",
