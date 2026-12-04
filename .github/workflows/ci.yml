@@ -5,29 +5,34 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Install linting tools
-        run: pip install ruff
+        run: pip install "ruff>=0.4,<1.0"
 
       - name: Ruff lint
-        run: ruff check src/ tests/
+        run: ruff check src/ tests/ scripts/validate_results.py
 
       - name: Ruff format check
-        run: ruff format --check src/ tests/
+        run: ruff format --check src/ tests/ scripts/validate_results.py
 
   test:
     # Q1: pyproject.toml declares requires-python >=3.10, so the matrix has to
@@ -39,20 +44,24 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+          cache: "pip"
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/lock-core.txt
 
       - name: Install test dependencies
         run: |
           pip install -e ".[core]"
-          pip install pytest
+          pip install "pytest>=8.0"
 
       - name: Run pytest
-        run: pytest tests/ -q
+        run: PYTHONPATH=. pytest tests/ -q
 
   torch-cpu:
     # Q3: the `test` job above intentionally skips every torch-dependent test
@@ -65,12 +74,16 @@ jobs:
     # python-multipart); those are fixed in #355, so this job now gates merges.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/lock-core.txt
 
       - name: Install the CPU torch wheel
         run: pip install --index-url https://download.pytorch.org/whl/cpu torch
@@ -80,7 +93,7 @@ jobs:
           # The api extra pulls fastapi/uvicorn/python-multipart so the API tests
           # run here instead of skipping; httpx backs starlette's TestClient.
           pip install -e ".[core,api]"
-          pip install pytest "httpx>=0.27,<1.0"
+          pip install "pytest>=8.0" "httpx>=0.27,<1.0"
 
       - name: Verify torch is the CPU build
         run: python -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
@@ -90,7 +103,7 @@ jobs:
           set -o pipefail
           # Fail loudly if the wheel install silently didn't take: that is the one
           # thing this job must never let pass.
-          pytest tests/ -q -rs 2>&1 | tee /tmp/pytest_torch_cpu.log
+          PYTHONPATH=. pytest tests/ -q -rs 2>&1 | tee /tmp/pytest_torch_cpu.log
           if grep -q "torch not installed" /tmp/pytest_torch_cpu.log; then
             echo "::error::torch is still missing — torch-gated tests skipped"
             grep "torch not installed" /tmp/pytest_torch_cpu.log
@@ -100,15 +113,15 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Install security tools
-        run: pip install bandit
+        run: pip install "bandit>=1.7,<2.0"
 
       - name: Bandit (security lint)
         run: |
@@ -123,17 +136,21 @@ jobs:
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/lock-core.txt
 
       - name: Install dependencies and audit tools
         run: |
           pip install -e .
-          pip install pip-audit
+          pip install "pip-audit>=2.7,<3.0"
 
       - name: Audit dependencies for known vulnerabilities
         run: |
@@ -145,17 +162,19 @@ jobs:
   import-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/lock-core.txt
 
       - name: Install dependencies
-        run: |
-          pip install -e .
-          pip install numpy pillow scipy trimesh pandas pydantic
+        run: pip install -e ".[core]"
 
       - name: Verify the modules that need no GPU import cleanly
         run: |
@@ -175,17 +194,38 @@ jobs:
   results-contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/lock-core.txt
 
       - name: Install dependencies
-        run: |
-          pip install -e .
-          pip install pandas
+        run: pip install -e ".[core]"
 
       - name: Validate results CSV contract
         run: python scripts/validate_results.py
+
+      - name: Validate dataset manifests and Kaggle notebooks JSON
+        run: |
+          python -c "
+          import glob, json
+          files = sorted(
+              glob.glob('datasets/*.json')
+              + glob.glob('kaggle/*/*.ipynb')
+              + glob.glob('kaggle/*/kernel-metadata.json')
+          )
+          assert files, 'No dataset or Kaggle manifest files found'
+          for path in files:
+              with open(path, encoding='utf-8') as f:
+                  data = json.load(f)
+              if path.endswith('.ipynb'):
+                  assert data.get('nbformat') == 4, f'{path}: unexpected nbformat'
+                  assert data.get('cells'), f'{path}: empty cells'
+          print(f'Validated {len(files)} dataset/Kaggle JSON files')
+          "
