@@ -389,10 +389,12 @@ def _render_preview(mesh) -> Image.Image | None:
                 from io import BytesIO
 
                 frames.append(Image.open(BytesIO(png)).convert("RGB"))
-            except Exception:
-                pass
+            except Exception as e:
+                # Log individual frame failure but continue
+                print(f"[_render_preview] frame {azim}° failed: {type(e).__name__}: {e}")
 
         if not frames:
+            print("[_render_preview] no frames rendered successfully")
             return None
 
         # Stitch frames side by side
@@ -403,7 +405,9 @@ def _render_preview(mesh) -> Image.Image | None:
             combined.paste(f, (x, 0))
             x += f.width
         return combined
-    except Exception:
+    except Exception as e:
+        # APP-04: log the exception instead of silently returning None
+        print(f"[_render_preview] failed: {type(e).__name__}: {e}")
         return None
 
 
