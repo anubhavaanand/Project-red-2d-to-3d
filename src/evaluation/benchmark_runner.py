@@ -1322,8 +1322,17 @@ class BenchmarkRunner:
 
             try:
                 self.save_results(f"{engine_name.lower()}_results.json")
-            except Exception:
-                pass
+            except Exception as e:
+                # EVAL-25: log and surface save errors instead of silently swallowing
+                # them. A full disk/permission error must not be silent.
+                print(f"[BenchmarkRunner] WARNING: failed to save intermediate results: {e}")
+                # Re-raise if it's a critical filesystem error (e.g. no space)
+                if isinstance(e, (OSError, IOError)) and (
+                    getattr(e, "errno", None) in (28, 13)  # ENOSPC, EACCES
+                    or "no space" in str(e).lower()
+                    or "permission" in str(e).lower()
+                ):
+                    raise
 
             if hasattr(engine, "unload_model"):
                 engine.unload_model()
