@@ -264,8 +264,10 @@ def load_gso_samples(
 
     root = Path(dataset_path)
     if not root.exists():
-        print(f"[GSO Loader] Dataset path not found: {root}")
-        return []
+        # EVAL-36: return an empty list and the caller raised a generic
+        # "no valid samples" RuntimeError, so a typo in the path only showed up
+        # in stdout. Raise FileNotFoundError with the path instead.
+        raise FileNotFoundError(f"[GSO Loader] dataset path not found: {root}")
 
     # DATA-07: the manifest used to be a dead file — the loader scanned
     # directories and never read it, so it could drift from the dataset silently.
