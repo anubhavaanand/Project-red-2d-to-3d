@@ -9,6 +9,7 @@ Engine columns reuse the pre-rendered Kaggle novel-view PNGs (avoids loading 920
 .obj files into RAM), one GSO mesh is held in memory at a time.
 """
 
+import argparse
 import ctypes
 import gc
 import os
@@ -74,18 +75,23 @@ ENGINE_COLORS = {
     "TRELLIS": (27, 158, 119),
 }
 
-FINAL_B1 = ROOT / "kaggle_runs" / "final_batch1_100obj" / "outputs"
-FINAL_B2 = ROOT / "kaggle_runs" / "final_batch2_100obj" / "outputs"
 
-# Single-source figures: the final 400-evaluation run at code_sha 09131e61.
-ENGINE_QUAL_DIRS = {
-    "TripoSR": FINAL_B1 / "triposr" / "qualitative",
-    "LGM": FINAL_B1 / "lgm" / "qualitative",
-    "SPAR3D": FINAL_B2 / "spar3d" / "qualitative",
-    "TRELLIS": FINAL_B2 / "trellis" / "qualitative",
-}
+def _qual_dirs() -> dict[str, Path]:
+    """Engine qualitative dirs, derived from ROOT so --root relocates them too."""
+    b1 = ROOT / "kaggle_runs" / "final_batch1_100obj" / "outputs"
+    b2 = ROOT / "kaggle_runs" / "final_batch2_100obj" / "outputs"
+    return {
+        "TripoSR": b1 / "triposr" / "qualitative",
+        "LGM": b1 / "lgm" / "qualitative",
+        "SPAR3D": b2 / "spar3d" / "qualitative",
+        "TRELLIS": b2 / "trellis" / "qualitative",
+    }
+
+
+ENGINE_QUAL_DIRS = _qual_dirs()
 GSO_DIR = ROOT / "data" / "gso"
 CSV_PATH = BENCH / "results" / "unified_results_4engines.csv"
+OUT_DIR = ROOT / "paper" / "figures"
 
 FONT_REG_PATH = "/usr/share/fonts/TTF/DejaVuSans.ttf"
 FONT_BOLD_PATH = "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"
@@ -354,7 +360,33 @@ def by_engine(df, sample_id: str):
     return sub.set_index("engine")
 
 
-def main():
+def _build_arg_parser():
+    """TOOL-13: input/output paths were module constants (env override only), so an
+    alternate checkout or output location required editing the file."""
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--root", type=Path, default=ROOT, help="benchmark workspace root")
+    p.add_argument("--csv", type=Path, default=CSV_PATH, help="unified results CSV")
+    p.add_argument("--gso-dir", type=Path, default=GSO_DIR, help="GSO scan directory")
+    p.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="figure output directory (default: <root>/paper/figures)",
+    )
+    return p
+
+
+def main(argv: list[str] | None = None):
+    global ROOT, BENCH, GSO_DIR, CSV_PATH, ENGINE_QUAL_DIRS, OUT_DIR
+    args = _build_arg_parser().parse_args(argv)
+
+    ROOT = args.root.resolve()
+    BENCH = ROOT / "image-to-3d-benchmark"
+    GSO_DIR = args.gso_dir
+    CSV_PATH = args.csv
+    ENGINE_QUAL_DIRS = _qual_dirs()
+    OUT_DIR = args.out_dir if args.out_dir is not None else ROOT / "paper" / "figures"
+
     df = pd.read_csv(CSV_PATH)
     gt_views = {}
     for sid, _ in CANONICAL_10:
@@ -467,7 +499,7 @@ def main():
             )
 
     for out_path in [
-        ROOT / "paper" / "figures" / "qualitative_comparison.png",
+        OUT_DIR / "qualitative_comparison.png",
         BENCH / "paper" / "figures" / "qualitative_comparison.png",
     ]:
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -674,7 +706,7 @@ def main():
             )
 
     for out_path in [
-        ROOT / "paper" / "figures" / "gso10_3d_showcase.png",
+        OUT_DIR / "gso10_3d_showcase.png",
         BENCH / "paper" / "figures" / "gso10_3d_showcase.png",
     ]:
         out_path.parent.mkdir(parents=True, exist_ok=True)
