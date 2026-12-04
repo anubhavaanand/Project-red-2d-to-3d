@@ -104,3 +104,59 @@ class TestSourceContract:
                 "mesh_out, _ = self.model.run_image(" in src
                 or "mesh_out, glob_dict = self.model.run_image(" in src
             )
+
+
+class TestLoadSpar3dWeights:
+    """Verify pinned HF snapshots pass local dir to SPAR3D.from_pretrained without revision."""
+
+    def test_snapshot_download_used_and_no_revision_kwarg(self):
+        from unittest.mock import patch
+
+        from conftest import TorchStub
+
+        calls = {}
+
+        class FakeSpar3d:
+            @classmethod
+            def from_pretrained(
+                cls, pretrained_model_name_or_path, config_name, weight_name, low_vram_mode=False
+            ):
+                calls["from_pretrained"] = {
+                    "path": pretrained_model_name_or_path,
+                    "config_name": config_name,
+                    "weight_name": weight_name,
+                    "low_vram_mode": low_vram_mode,
+                }
+                return "ok"
+
+        def fake_snapshot_download(**kwargs):
+            calls["snapshot"] = kwargs
+            return "/tmp/fake_hf_snapshot"
+
+        stub = TorchStub()
+        stub()
+        try:
+            from src.engines import spar3d_engine
+
+            with patch("huggingface_hub.snapshot_download", side_effect=fake_snapshot_download):
+                out = spar3d_engine._load_spar3d_weights(
+                    FakeSpar3d,
+                    "stabilityai/stable-point-aware-3d",
+                    "5699918cb34f55cd7d828493d2725f3038313761",
+                    True,
+                )
+        finally:
+            stub.restore()
+
+        assert out == "ok"
+        assert calls["snapshot"] == {
+            "repo_id": "stabilityai/stable-point-aware-3d",
+            "revision": "5699918cb34f55cd7d828493d2725f3038313761",
+            "allow_patterns": ["config.yaml", "model.safetensors"],
+        }
+        assert calls["from_pretrained"] == {
+            "path": "/tmp/fake_hf_snapshot",
+            "config_name": "config.yaml",
+            "weight_name": "model.safetensors",
+            "low_vram_mode": True,
+        }
