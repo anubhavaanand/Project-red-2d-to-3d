@@ -1080,7 +1080,11 @@ class BenchmarkRunner:
                 )
                 try:
                     raw_img = Image.open(sample.image_path).convert("RGBA")
+                    # EVAL-19: record preprocessing and engine latency separately;
+                    # keep latency_s as engine-only inference time for compatibility.
+                    t_pre = time.perf_counter()
                     clean_img = self.bg_remover.remove(raw_img)
+                    preprocess_s = time.perf_counter() - t_pre
 
                     if torch.cuda.is_available():
                         torch.cuda.synchronize()
@@ -1091,6 +1095,7 @@ class BenchmarkRunner:
                     if torch.cuda.is_available():
                         torch.cuda.synchronize()
                     latency = time.perf_counter() - t_start
+                    total_s = preprocess_s + latency
 
                     vram_gb = (
                         torch.cuda.max_memory_allocated() / (1024**3)
@@ -1112,6 +1117,8 @@ class BenchmarkRunner:
                         "engine": engine_name,
                         "sample_id": sample.sample_id,
                         "latency_s": round(latency, 4),
+                        "preprocess_latency_s": round(preprocess_s, 4),
+                        "total_latency_s": round(total_s, 4),
                         "vram_peak_gb": round(vram_gb, 2),
                         "vram_reserved_gb": round(vram_reserved_gb, 2),
                     }
@@ -1297,7 +1304,7 @@ class BenchmarkRunner:
                         f"CD={row['chamfer_distance']:.4f}  "
                         f"F@0.2={row.get('f_score_0.2', float('nan')):.3f}  "
                         f"PSNR={row['psnr']:.2f}dB  "
-                        f"t={latency:.2f}s  VRAM={vram_gb:.2f}GB"
+                        f"t={total_s:.2f}s (pre={preprocess_s:.2f}s, inf={latency:.2f}s)  VRAM={vram_gb:.2f}GB"
                     )
                 except Exception as e:
                     # EVAL-24: str(e) alone makes a 400-row run hard to diagnose.
@@ -1386,6 +1393,8 @@ class BenchmarkRunner:
         ok_rows = df[df["error"].isna()] if "error" in df.columns else df
         numeric_cols = [
             "latency_s",
+            "preprocess_latency_s",
+            "total_latency_s",
             "vram_peak_gb",
             "vram_reserved_gb",
             "chamfer_distance",
