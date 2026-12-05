@@ -10,6 +10,12 @@ def export_glb(mesh: Mesh3D, filepath: str) -> None:
     if mesh is None:
         raise ValueError("Mesh3D is None, cannot export.")
 
+    # EXP-03: trimesh's exporter does not create missing parent directories, so
+    # exporting into a fresh run directory failed with a bare FileNotFoundError.
+    from pathlib import Path
+
+    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
+
     # EXP-04: fail fast on non-finite geometry rather than writing a broken file.
     require_finite("vertices", mesh.vertices)
     require_finite("faces", mesh.faces)
