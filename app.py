@@ -293,10 +293,11 @@ def generate_3d(
         return None, error, None
 
     try:
-        t0 = time.time()
+        # APP-10: time preprocessing, engine load, and inference separately so
+        # inference latency is comparable to the benchmark's engine-only number.
+        t_pre = time.time()
 
         # 1. Background removal
-        status = "Removing background…"
         if remove_bg:
             remover = _get_bg_remover()
             image = remover.remove(image)
@@ -307,11 +308,16 @@ def generate_3d(
             if "A" in image.getbands():
                 image = image.convert("RGBA")
 
-        # 2. Run engine
-        status = f"Running {engine_name}…"
+        t_load = time.time()
         engine = _get_engine(engine_name)
+        load_latency = time.time() - t_load
+        pre_latency = t_load - t_pre
+
+        # 2. Run engine
+        t_inf = time.time()
         result = engine.predict(image)
-        latency = time.time() - t0
+        inf_latency = time.time() - t_inf
+        total_latency = load_latency + pre_latency + inf_latency
 
         # 3. Export
         # APP-03: a millisecond timestamp collides when two requests land in
@@ -326,7 +332,7 @@ def generate_3d(
             vertex_count = len(result.mesh.vertices)
             face_count = len(result.mesh.faces)
             status_msg = (
-                f"✅ Done in {latency:.1f}s\n"
+                f"✅ Done in {total_latency:.1f}s (load: {load_latency:.1f}s, pre: {pre_latency:.1f}s, inf: {inf_latency:.1f}s)\n"
                 f"Engine: {engine_name}\n"
                 f"Vertices: {vertex_count:,}  |  Faces: {face_count:,}\n"
                 f"Format: GLB mesh"
@@ -340,7 +346,7 @@ def generate_3d(
             export_ply(result.gaussians, ply_path)
             g_count = len(result.gaussians.positions)
             status_msg = (
-                f"✅ Done in {latency:.1f}s\n"
+                f"✅ Done in {total_latency:.1f}s (load: {load_latency:.1f}s, pre: {pre_latency:.1f}s, inf: {inf_latency:.1f}s)\n"
                 f"Engine: {engine_name}\n"
                 f"Gaussians: {g_count:,}\n"
                 f"Format: PLY point cloud\n"
