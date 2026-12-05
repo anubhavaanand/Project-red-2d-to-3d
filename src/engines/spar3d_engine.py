@@ -156,9 +156,11 @@ def _load_spar3d_weights(spar3d_cls, repo_id: str, revision: str, low_vram_mode:
     )
 
 
-def _deterministic_float32_to_uint8_np(image: np.ndarray, dither: bool = False) -> np.ndarray:
+def _deterministic_float32_to_uint8_np(
+    image: np.ndarray, dither: bool = False, **kwargs
+) -> np.ndarray:
     """Convert [0, 1] float32 texture arrays to uint8 without stochastic dithering or torch-dtype bugs (#396)."""
-    del dither
+    del dither, kwargs
     return (np.clip(np.asarray(image, dtype=np.float32), 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
 

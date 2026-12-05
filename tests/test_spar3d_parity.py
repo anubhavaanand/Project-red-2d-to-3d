@@ -27,8 +27,8 @@ class TestDeterministicTextureRounding:
     def test_deterministic_and_uint8_output(self):
         fn, _ = _load_helpers()
         arr = np.array([-0.1, 0.0, 0.5, 1.0, 1.2], dtype=np.float32)
-        out1 = fn(arr, dither=True)
-        out2 = fn(arr, dither=True)
+        out1 = fn(arr, dither=True, dither_mask=np.ones_like(arr))
+        out2 = fn(arr, dither=False)
         assert out1.dtype == np.uint8
         assert np.array_equal(out1, out2)
         assert out1.tolist() == [0, 0, 128, 255, 255]
