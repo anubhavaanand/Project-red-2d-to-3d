@@ -280,6 +280,14 @@ def load_gso_samples(
         _missing = [o for o in object_ids if not (root / o).is_dir()]
         if _missing:
             raise RuntimeError(f"[GSO Loader] requested objects absent from dataset: {_missing}")
+        # EVAL-12: num_samples is an upper cap; truncate excess explicit IDs with
+        # a warning, while allowing smaller explicit lists cleanly.
+        if len(object_ids) > num_samples:
+            print(
+                f"[GSO Loader] WARNING: {len(object_ids)} object_ids provided, "
+                f"truncating to num_samples={num_samples}"
+            )
+            object_ids = object_ids[:num_samples]
         obj_dirs = [root / o for o in object_ids]
         print(f"[GSO Loader] using explicit object_ids ({len(obj_dirs)}): {object_ids}")
     else:

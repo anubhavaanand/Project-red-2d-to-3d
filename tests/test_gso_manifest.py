@@ -157,3 +157,13 @@ class TestShippedManifest:
         assert set(ids) == set(manifest_ids), (
             "manifest and handpicked.txt disagree on the 100-object selection"
         )
+
+
+class TestExplicitObjectIdsCap:
+    def test_explicit_object_ids_truncated_to_num_samples(self, dataset):
+        samples = load_gso_samples(dataset, num_samples=2, object_ids=["A_obj", "B_obj", "C_obj"])
+        assert [s.sample_id for s in samples] == ["A_obj", "B_obj"]
+
+    def test_explicit_object_ids_smaller_than_num_samples_allowed(self, dataset):
+        samples = load_gso_samples(dataset, num_samples=10, object_ids=["A_obj"])
+        assert [s.sample_id for s in samples] == ["A_obj"]
