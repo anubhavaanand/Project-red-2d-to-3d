@@ -89,3 +89,7 @@ class TestSourceContracts:
         common_src = COMMON_RUNNER.read_text()
         assert '"--bg-backend"' in common_src
         assert 'bg_backend=getattr(args, "bg_backend", "rembg")' in common_src
+
+    def test_predict_wraps_run_image_with_compat_shims(self):
+        engine_src = ENGINE.read_text()
+        assert "with spar3d_compat_shims(), amp_ctx:" in engine_src
