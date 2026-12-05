@@ -8,6 +8,7 @@ detached single-engine output directories (`triposr_only`, `lgm_only`,
 3. pareto_4models.png (Speed vs F-Score & VRAM Pareto plot)
 """
 
+import argparse
 import json
 import math
 import sys
@@ -55,7 +56,48 @@ def _differs(a, b) -> bool:
     return False
 
 
-def merge_all(search_dirs):
+def _write_pareto_plot(df: pd.DataFrame, out_path: Path) -> bool:
+    """Write ``pareto_4models.png`` (TOOL-06) if matplotlib and columns are available."""
+    if df.empty or not {"engine", "latency_s"}.issubset(df.columns):
+        return False
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError as e:
+        print(f"[skip] Pareto plot not generated (matplotlib unavailable): {e}")
+        return False
+
+    means = df.groupby("engine").mean(numeric_only=True)
+    if means.empty:
+        return False
+    colors = {"TripoSR": "#1f77b4", "LGM": "#ff7f0e", "SPAR3D": "#9467bd", "TRELLIS": "#2ca02c"}
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+    for eng, row in means.iterrows():
+        c = colors.get(str(eng), "#475569")
+        lat = row.get("latency_s")
+        vram = row.get("vram_peak_gb")
+        size = max(float(vram) * 45.0, 90.0) if _finite(vram) else 120.0
+        if _finite(lat) and _finite(row.get("f_score_0.1")):
+            axes[0].scatter(float(lat), float(row["f_score_0.1"]), s=size, c=c, label=str(eng))
+        if _finite(lat) and _finite(row.get("chamfer_distance")):
+            axes[1].scatter(float(lat), float(row["chamfer_distance"]), s=size, c=c, label=str(eng))
+    axes[0].set_xlabel("Latency (s)")
+    axes[0].set_ylabel("F-Score @ 0.1")
+    axes[0].grid(alpha=0.3)
+    axes[0].legend()
+    axes[1].set_xlabel("Latency (s)")
+    axes[1].set_ylabel("Chamfer Distance")
+    axes[1].grid(alpha=0.3)
+    axes[1].legend()
+    plt.tight_layout()
+    plt.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return True
+
+
+def merge_all(search_dirs, output_dir: str | Path | None = None):
     rows = []
     seen = {}
     conflicts = []
@@ -93,7 +135,11 @@ def merge_all(search_dirs):
         print("No result JSONs found.")
         return
 
-    out_dir = Path(search_dirs[0])
+    # TOOL-07: allow writing into a dedicated output directory so read-only
+    # or archival run directories are never mutated. Preserve the legacy
+    # search_dirs[0] default when output_dir is omitted.
+    out_dir = Path(output_dir) if output_dir is not None else Path(search_dirs[0])
+    out_dir.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
     df.to_csv(out_dir / "unified_4models.csv", index=False)
 
@@ -120,8 +166,26 @@ def merge_all(search_dirs):
         # jinja2 is only needed for DataFrame.to_latex; the CSV is already written.
         print(f"\nSaved CSV to {out_dir} (skipped LaTeX table: {e})")
 
+    if _write_pareto_plot(df, out_dir / "pareto_4models.png"):
+        print(f"Saved Pareto plot to {out_dir / 'pareto_4models.png'}")
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Merge 2x2 or 4x1 benchmark outputs into unified CSV, LaTeX, and Pareto PNG."
+    )
+    parser.add_argument("dirs", nargs="*", default=["./outputs"], help="Input run directories.")
+    parser.add_argument(
+        "-o",
+        "--out",
+        "--output-dir",
+        dest="output_dir",
+        default=None,
+        help="Destination directory (defaults to the first input directory).",
+    )
+    return parser
 
 
 if __name__ == "__main__":
-    dirs = sys.argv[1:] or ["./outputs"]
-    merge_all(dirs)
+    args = _build_parser().parse_args()
+    merge_all(args.dirs, output_dir=args.output_dir)

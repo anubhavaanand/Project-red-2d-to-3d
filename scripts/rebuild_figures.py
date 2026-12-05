@@ -77,15 +77,25 @@ ENGINE_COLORS = {
 
 
 def _qual_dirs() -> dict[str, Path]:
-    """Engine qualitative dirs, derived from ROOT so --root relocates them too."""
+    """Engine qualitative dirs, derived from ROOT so --root relocates them too.
+
+    Prefers the 4x1 detached layout (<slug>_only/outputs/<slug>_only/qualitative)
+    and falls back to the legacy final_batch{1,2}_100obj directories.
+    """
     b1 = ROOT / "kaggle_runs" / "final_batch1_100obj" / "outputs"
     b2 = ROOT / "kaggle_runs" / "final_batch2_100obj" / "outputs"
-    return {
+    legacy = {
         "TripoSR": b1 / "triposr" / "qualitative",
         "LGM": b1 / "lgm" / "qualitative",
         "SPAR3D": b2 / "spar3d" / "qualitative",
         "TRELLIS": b2 / "trellis" / "qualitative",
     }
+    out: dict[str, Path] = {}
+    for display_name, legacy_dir in legacy.items():
+        slug = f"{display_name.lower()}_only"
+        detached_dir = ROOT / "kaggle_runs" / slug / "outputs" / slug / "qualitative"
+        out[display_name] = detached_dir if detached_dir.exists() else legacy_dir
+    return out
 
 
 ENGINE_QUAL_DIRS = _qual_dirs()
@@ -356,6 +366,8 @@ def best_engine(sub, column: str, *, largest: bool = False):
     if series.empty:
         return None
     return series.idxmax() if largest else series.idxmin()
+
+
 def by_engine(df, sample_id: str):
     """Index a sample's rows by engine, asserting one row per engine.
 

@@ -25,22 +25,15 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from _batch_layout import resolve_batch_engines
+
 REPO = Path("/home/anubhavanand/Desktop/reasearch papers/image-to-3d-benchmark")
 KAGGLE_RUNS = Path("/home/anubhavanand/Desktop/reasearch papers/kaggle_runs")
 OUTPUT_DIR = Path("/home/anubhavanand/Desktop/reasearch papers/analysis_400runs")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Expected engine directories per batch (lowercase = dir name, capitalized = file prefix)
-BATCH_ENGINES = {
-    "batch1_100obj_v35": [
-        ("triposr", "TripoSR"),
-        ("lgm", "LGM"),
-    ],
-    "batch2_100obj_v35": [
-        ("trellis", "TRELLIS"),
-        ("spar3d", "SPAR3D"),
-    ],
-}
+BATCH_ENGINES = resolve_batch_engines(KAGGLE_RUNS)
+
 
 def load_json_results(batch_dir, engine_dir_name):
     """Load results JSON for a given batch and engine."""
@@ -56,12 +49,14 @@ def load_json_results(batch_dir, engine_dir_name):
                 return json.load(f)
     return None
 
+
 def image_hash(img_path):
     """Compute MD5 hash of an image file."""
     if not img_path.exists():
         return None
     with open(img_path, "rb") as f:
         return hashlib.md5(f.read()).hexdigest()
+
 
 def images_identical(path1, path2):
     """Check if two images are pixel-identical."""
@@ -72,6 +67,7 @@ def images_identical(path1, path2):
     if h1 is None or h2 is None:
         return False, h1, h2
     return h1 == h2, h1, h2
+
 
 def images_similar(path1, path2, threshold=0.99):
     """Check if two images are visually similar (pixel correlation)."""
@@ -89,6 +85,7 @@ def images_similar(path1, path2, threshold=0.99):
     except Exception:
         return False, 0.0
 
+
 def find_file_case_insensitive(directory, filename_pattern):
     """Find a file matching pattern (case-insensitive) in directory."""
     if not directory.exists():
@@ -97,6 +94,7 @@ def find_file_case_insensitive(directory, filename_pattern):
         if f.name.lower() == filename_pattern.lower():
             return f
     return None
+
 
 def analyze_run(batch_dir, engine_dir_name, engine_display_name, result_row):
     """Analyze a single run result."""
@@ -150,6 +148,7 @@ def analyze_run(batch_dir, engine_dir_name, engine_display_name, result_row):
         if isinstance(metadata, str):
             try:
                 import ast
+
                 metadata = ast.literal_eval(metadata)
             except:
                 pass
@@ -178,15 +177,22 @@ def analyze_run(batch_dir, engine_dir_name, engine_display_name, result_row):
             analysis["output_similarity_to_input"] = corr
 
             if identical:
-                analysis["comment"] = "OUTPUT IS IDENTICAL TO INPUT - model may have passed through input unchanged"
+                analysis["comment"] = (
+                    "OUTPUT IS IDENTICAL TO INPUT - model may have passed through input unchanged"
+                )
             elif corr > 0.95:
-                analysis["comment"] = f"Output very similar to input (corr={corr:.3f}) - possible degenerate reconstruction"
+                analysis["comment"] = (
+                    f"Output very similar to input (corr={corr:.3f}) - possible degenerate reconstruction"
+                )
             elif corr < 0.1:
-                analysis["comment"] = "Output completely different from input - expected for 3D reconstruction"
+                analysis["comment"] = (
+                    "Output completely different from input - expected for 3D reconstruction"
+                )
             else:
                 analysis["comment"] = f"Normal reconstruction (input-output corr={corr:.3f})"
 
     return analysis
+
 
 def main():
     print("=== Comprehensive Analysis of 400 Benchmark Runs ===")
@@ -216,7 +222,11 @@ def main():
                 # Copy images if they exist
                 if analysis["qual_dir_exists"]:
                     qual_dir = Path(analysis["qual_dir"])
-                    for img_name in ["input.png", f"{engine_display_name}_novel.png", "gt_novel.png"]:
+                    for img_name in [
+                        "input.png",
+                        f"{engine_display_name}_novel.png",
+                        "gt_novel.png",
+                    ]:
                         src = find_file_case_insensitive(qual_dir, img_name)
                         if src:
                             shutil.copy2(src, obj_dir / img_name)
@@ -239,10 +249,14 @@ def main():
         same_path = OUTPUT_DIR / "same_as_input_runs.txt"
         with open(same_path, "w") as f:
             for a in same_as_input:
-                f.write(f"{a['engine']}\t{a['sample_id']}\tbatch={a['batch']}\tPSNR={a['psnr']}\tCD={a['chamfer_distance']}\n")
+                f.write(
+                    f"{a['engine']}\t{a['sample_id']}\tbatch={a['batch']}\tPSNR={a['psnr']}\tCD={a['chamfer_distance']}\n"
+                )
         print(f"\n⚠️  {len(same_as_input)} runs have output identical to input:")
         for a in same_as_input[:20]:
-            print(f"   {a['engine']}/{a['sample_id']} (PSNR={a['psnr']}, CD={a['chamfer_distance']})")
+            print(
+                f"   {a['engine']}/{a['sample_id']} (PSNR={a['psnr']}, CD={a['chamfer_distance']})"
+            )
     else:
         print("\n✅ No runs have output identical to input")
 
@@ -259,8 +273,12 @@ def main():
         n_input = sum(1 for a in er if a["input_exists"])
         n_novel = sum(1 for a in er if a["novel_exists"])
         n_mesh = sum(1 for a in er if a["mesh_exists"])
-        print(f"  {engine_display_name}: n={len(er)}, CD_mean={sum(cds)/len(cds):.4f}, PSNR_mean={sum(psnrs)/len(psnrs):.2f}, Lat_mean={sum(latencies)/len(latencies):.2f}s")
-        print(f"    Files: input={n_input}, novel={n_novel}, mesh={n_mesh}, same_as_input={same_count}")
+        print(
+            f"  {engine_display_name}: n={len(er)}, CD_mean={sum(cds) / len(cds):.4f}, PSNR_mean={sum(psnrs) / len(psnrs):.2f}, Lat_mean={sum(latencies) / len(latencies):.2f}s"
+        )
+        print(
+            f"    Files: input={n_input}, novel={n_novel}, mesh={n_mesh}, same_as_input={same_count}"
+        )
 
     # Save markdown summary
     md_path = OUTPUT_DIR / "analysis_400runs_summary.md"
@@ -280,11 +298,14 @@ def main():
         psnrs = [a["psnr"] for a in er if a.get("psnr") is not None]
         latencies = [a["latency_s"] for a in er if a.get("latency_s") is not None]
         same_count = sum(1 for a in er if a["output_equals_input"])
-        lines.append(f"| {engine_display_name} | {len(er)} | {sum(cds)/len(cds):.4f} | {sum(psnrs)/len(psnrs):.2f} | {sum(latencies)/len(latencies):.2f} | {same_count} |")
+        lines.append(
+            f"| {engine_display_name} | {len(er)} | {sum(cds) / len(cds):.4f} | {sum(psnrs) / len(psnrs):.2f} | {sum(latencies) / len(latencies):.2f} | {same_count} |"
+        )
 
     md_path.write_text("\n".join(lines))
     print(f"\nSaved markdown summary to {md_path}")
     print(f"\nAll output in: {OUTPUT_DIR}")
+
 
 if __name__ == "__main__":
     main()

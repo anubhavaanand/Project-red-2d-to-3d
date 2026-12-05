@@ -13,21 +13,15 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from _batch_layout import resolve_batch_engines
+
 REPO = Path("/home/anubhavanand/Desktop/reasearch papers")
 KAGGLE_RUNS = REPO / "kaggle_runs"
 OUTPUT_DIR = REPO / "kaggle_runs"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-BATCH_ENGINES = {
-    "batch1_100obj_v35": [
-        ("triposr", "TripoSR", "#1f77b4"),
-        ("lgm", "LGM", "#ff7f0e"),
-    ],
-    "batch2_100obj_v35": [
-        ("trellis", "TRELLIS", "#2ca02c"),
-        ("spar3d", "SPAR3D", "#9467bd"),
-    ],
-}
+BATCH_ENGINES = resolve_batch_engines(KAGGLE_RUNS, include_colors=True)
+
 
 def find_file_case_insensitive(directory, filename_pattern):
     if not directory or not directory.exists():
@@ -36,6 +30,7 @@ def find_file_case_insensitive(directory, filename_pattern):
         if f.name.lower() == filename_pattern.lower():
             return f
     return None
+
 
 def load_results_csv():
     """Load the unified results CSV."""
@@ -47,23 +42,27 @@ def load_results_csv():
             rows.append(r)
     return rows
 
+
 def make_thumbnail(img_path, size=(200, 200)):
     """Create a thumbnail image."""
     if img_path is None or not img_path.exists():
         # Create a placeholder
-        img = Image.new('RGB', size, color=(240, 240, 240))
+        img = Image.new("RGB", size, color=(240, 240, 240))
         draw = ImageDraw.Draw(img)
         draw.text((10, 90), "NOT FOUND", fill=(255, 0, 0))
         return img
-    img = Image.open(img_path).convert('RGB')
+    img = Image.open(img_path).convert("RGB")
     img.thumbnail(size, Image.LANCZOS)
     # Paste on white background
-    bg = Image.new('RGB', size, color=(255, 255, 255))
+    bg = Image.new("RGB", size, color=(255, 255, 255))
     offset = ((size[0] - img.width) // 2, (size[1] - img.height) // 2)
     bg.paste(img, offset)
     return bg
 
-def make_contact_sheet_for_engine(batch_dir, engine_dir_name, engine_display_name, color_hex, results_rows, output_path):
+
+def make_contact_sheet_for_engine(
+    batch_dir, engine_dir_name, engine_display_name, color_hex, results_rows, output_path
+):
     """Create a contact sheet for one engine."""
     outputs_dir = KAGGLE_RUNS / batch_dir / "outputs"
     qual_base = outputs_dir / engine_dir_name / "qualitative"
@@ -91,7 +90,7 @@ def make_contact_sheet_for_engine(batch_dir, engine_dir_name, engine_display_nam
     # Create large image
     sheet_width = cols * (thumb_size[0] + 20) + 20
     sheet_height = rows * (thumb_size[1] + 60) + 60
-    sheet = Image.new('RGB', (sheet_width, sheet_height), color=(255, 255, 255))
+    sheet = Image.new("RGB", (sheet_width, sheet_height), color=(255, 255, 255))
     draw = ImageDraw.Draw(sheet)
 
     # Title
@@ -104,7 +103,12 @@ def make_contact_sheet_for_engine(batch_dir, engine_dir_name, engine_display_nam
         font_small = ImageFont.load_default()
         font_tiny = ImageFont.load_default()
 
-    draw.text((20, 10), f"{engine_display_name} — {len(obj_dirs)} objects", fill=(0, 0, 0), font=font_large)
+    draw.text(
+        (20, 10),
+        f"{engine_display_name} — {len(obj_dirs)} objects",
+        fill=(0, 0, 0),
+        font=font_large,
+    )
 
     # Column headers
     headers = ["Input Image", f"{engine_display_name} Output", "Ground Truth", "Metrics"]
@@ -172,6 +176,7 @@ def make_contact_sheet_for_engine(batch_dir, engine_dir_name, engine_display_nam
     sheet.save(output_path, quality=85)
     print(f"Saved {output_path} ({len(obj_dirs)} objects)")
 
+
 def generate_html_gallery(results_rows, output_path):
     """Generate an HTML gallery with all 400 runs."""
 
@@ -189,25 +194,37 @@ def generate_html_gallery(results_rows, output_path):
     html.append("h1 { color: #333; }")
     html.append("h2 { color: #555; border-bottom: 2px solid #ddd; padding-bottom: 5px; }")
     html.append(".engine-section { margin-bottom: 40px; }")
-    html.append(".object-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }")
-    html.append(".object-card { background: white; border-radius: 8px; padding: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }")
-    html.append(".object-card img { width: 90px; height: 90px; object-fit: contain; border: 1px solid #ddd; }")
+    html.append(
+        ".object-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }"
+    )
+    html.append(
+        ".object-card { background: white; border-radius: 8px; padding: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }"
+    )
+    html.append(
+        ".object-card img { width: 90px; height: 90px; object-fit: contain; border: 1px solid #ddd; }"
+    )
     html.append(".metrics { font-size: 11px; color: #666; margin-top: 5px; }")
     html.append(".good { color: #2e7d32; font-weight: bold; }")
     html.append(".ok { color: #f57c00; }")
     html.append(".bad { color: #c62828; font-weight: bold; }")
-    html.append(".summary { background: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; }")
+    html.append(
+        ".summary { background: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; }"
+    )
     html.append("</style>")
     html.append("</head><body>")
 
     html.append("<h1>400-Run Benchmark Gallery</h1>")
-    html.append(f"<p>Total runs: {len(results_rows)} | Engines: {', '.join(sorted(by_engine.keys()))}</p>")
+    html.append(
+        f"<p>Total runs: {len(results_rows)} | Engines: {', '.join(sorted(by_engine.keys()))}</p>"
+    )
 
     # Summary
     html.append("<div class='summary'>")
     html.append("<h3>Summary</h3>")
     html.append("<table border='1' cellpadding='5' style='border-collapse: collapse;'>")
-    html.append("<tr><th>Engine</th><th>N</th><th>Mean CD</th><th>Mean F@0.1</th><th>Mean PSNR</th><th>Good (CD&lt;0.1)</th><th>OK (0.1-0.2)</th><th>Bad (&gt;0.2)</th></tr>")
+    html.append(
+        "<tr><th>Engine</th><th>N</th><th>Mean CD</th><th>Mean F@0.1</th><th>Mean PSNR</th><th>Good (CD&lt;0.1)</th><th>OK (0.1-0.2)</th><th>Bad (&gt;0.2)</th></tr>"
+    )
 
     for engine in ["TripoSR", "LGM", "TRELLIS", "SPAR3D"]:
         er = by_engine.get(engine, [])
@@ -219,7 +236,9 @@ def generate_html_gallery(results_rows, output_path):
         good = sum(1 for cd in cds if cd < 0.10)
         ok = sum(1 for cd in cds if 0.10 <= cd < 0.20)
         bad = sum(1 for cd in cds if cd >= 0.20)
-        html.append(f"<tr><td>{engine}</td><td>{len(er)}</td><td>{sum(cds)/len(cds):.4f}</td><td>{sum(f01s)/len(f01s):.4f}</td><td>{sum(psnrs)/len(psnrs):.2f}</td><td class='good'>{good}</td><td class='ok'>{ok}</td><td class='bad'>{bad}</td></tr>")
+        html.append(
+            f"<tr><td>{engine}</td><td>{len(er)}</td><td>{sum(cds) / len(cds):.4f}</td><td>{sum(f01s) / len(f01s):.4f}</td><td>{sum(psnrs) / len(psnrs):.2f}</td><td class='good'>{good}</td><td class='ok'>{ok}</td><td class='bad'>{bad}</td></tr>"
+        )
 
     html.append("</table>")
     html.append("</div>")
@@ -261,10 +280,11 @@ def generate_html_gallery(results_rows, output_path):
 
     html.append("</body></html>")
 
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(html))
+    with open(output_path, "w") as f:
+        f.write("\n".join(html))
 
     print(f"Generated HTML gallery: {output_path}")
+
 
 def main():
     print("=== Generating 400-Run Visual Gallery ===")
@@ -279,8 +299,7 @@ def main():
             print(f"Generating contact sheet for {engine_display_name}...")
             sheet_path = OUTPUT_DIR / f"contact_sheet_{engine_display_name.lower()}.jpg"
             make_contact_sheet_for_engine(
-                batch_dir, engine_dir_name, engine_display_name, color_hex,
-                results_rows, sheet_path
+                batch_dir, engine_dir_name, engine_display_name, color_hex, results_rows, sheet_path
             )
 
     # Generate HTML gallery
@@ -293,6 +312,7 @@ def main():
     print(f"HTML gallery: {html_path}")
     print()
     print("Open the HTML gallery in a browser to review all 400 runs interactively.")
+
 
 if __name__ == "__main__":
     main()
