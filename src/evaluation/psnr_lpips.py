@@ -46,6 +46,12 @@ def _to_lpips_tensor(img):
 
     if isinstance(img, torch.Tensor):
         t = img.detach().cpu().float()
+        # EVAL-08: normalise [0, 1] / [0, 255] tensor inputs to [-1, 1] identically
+        # to the numpy path, while leaving already-[-1, 1] LPIPS tensors untouched.
+        if t.min() >= -0.05:
+            if t.max() > 1.05:
+                t = t / 255.0
+            t = t * 2.0 - 1.0
         if t.ndim == 3:
             t = t.unsqueeze(0)
         return t
