@@ -113,7 +113,16 @@ _engines: "OrderedDict[str, object]" = OrderedDict()
 MAX_LOADED_ENGINES = 2
 _bg_remover: BackgroundRemover | None = None
 
-DEVICE = "cuda" if __import__("torch").cuda.is_available() else "cpu"
+
+def get_device() -> str:
+    """Resolve the compute device at call time (APP-05).
+
+    Import-time resolution made CUDA_VISIBLE_DEVICES changes ineffective.
+    """
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
 
 # SEC-27: /tmp is world-writable and the old fixed subdirectory name was
 # predictable, so any local user could read (or pre-create) generated models.
@@ -218,14 +227,15 @@ def _get_engine(name: str):
         _evict_lru_engine()
         # APP-15: the engine class is imported here, not at module import.
         engine_cls = _load_engine_class(name)
+        device = get_device()
         if name == "TripoSR":
-            e = engine_cls(device=DEVICE)
+            e = engine_cls(device=device)
         elif name == "TRELLIS":
-            e = engine_cls(device=DEVICE, output_format="mesh", slat_steps=12, sparse_steps=12)
+            e = engine_cls(device=device, output_format="mesh", slat_steps=12, sparse_steps=12)
         elif name == "LGM":
-            e = engine_cls(device=DEVICE)
+            e = engine_cls(device=device)
         elif name == "SPAR3D":
-            e = engine_cls(device=DEVICE)
+            e = engine_cls(device=device)
         else:
             raise ValueError(f"Unknown engine: {name}")
         e.load_model()
