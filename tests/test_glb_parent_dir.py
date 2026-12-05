@@ -1,6 +1,7 @@
 """Tests for EXP-03: export_glb creating missing parent directories."""
 
 import numpy as np
+
 from src.engines.base import Mesh3D
 from src.export.glb_exporter import export_glb
 
