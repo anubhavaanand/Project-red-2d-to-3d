@@ -22,25 +22,20 @@ from PIL import Image
 
 try:
     from skimage.metrics import structural_similarity as ssim
+
     HAS_SKIMAGE = True
 except ImportError:
     HAS_SKIMAGE = False
     print("[WARN] scikit-image not installed, using fallback SSIM")
 
+from _batch_layout import resolve_batch_engines
+
 KAGGLE_RUNS = Path("/home/anubhavanand/Desktop/reasearch papers/kaggle_runs")
 OUTPUT_DIR = Path("/home/anubhavanand/Desktop/reasearch papers/analysis_400runs")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-BATCH_ENGINES = {
-    "batch1_100obj_v35": [
-        ("triposr", "TripoSR"),
-        ("lgm", "LGM"),
-    ],
-    "batch2_100obj_v35": [
-        ("trellis", "TRELLIS"),
-        ("spar3d", "SPAR3D"),
-    ],
-}
+BATCH_ENGINES = resolve_batch_engines(KAGGLE_RUNS)
+
 
 def find_file_case_insensitive(directory, filename_pattern):
     if not directory or not directory.exists():
@@ -50,12 +45,14 @@ def find_file_case_insensitive(directory, filename_pattern):
             return f
     return None
 
+
 def load_image(path, size=(256, 256)):
     """Load image as RGB numpy array."""
     if path is None or not path.exists():
         return None
     img = Image.open(path).convert("RGB").resize(size, Image.LANCZOS)
     return np.array(img, dtype=np.float64)
+
 
 def compute_ssim(img1, img2):
     """Compute SSIM between two images."""
@@ -69,15 +66,17 @@ def compute_ssim(img1, img2):
         i2 = (img2 - img2.mean()) / (img2.std() + 1e-8)
         return float(np.mean(i1 * i2))
 
+
 def compute_histogram_correlation(img1, img2):
     """Compute color histogram correlation."""
     if img1 is None or img2 is None:
         return 0.0
     h1 = np.histogram(img1[:, :, 0], bins=32, range=(0, 255))[0].astype(float)
     h2 = np.histogram(img2[:, :, 0], bins=32, range=(0, 255))[0].astype(float)
-    h1 /= (h1.sum() + 1e-8)
-    h2 /= (h2.sum() + 1e-8)
+    h1 /= h1.sum() + 1e-8
+    h2 /= h2.sum() + 1e-8
     return float(np.corrcoef(h1, h2)[0, 1])
+
 
 def compute_shading_gradient(img):
     """Compute average shading gradient magnitude (3D renders have smooth gradients)."""
@@ -87,6 +86,7 @@ def compute_shading_gradient(img):
     dy = np.abs(np.diff(gray, axis=0)).mean()
     dx = np.abs(np.diff(gray, axis=1)).mean()
     return float((dx + dy) / 2.0)
+
 
 def compute_edge_density(img):
     """Compute edge density (Canny-like approximation)."""
@@ -103,6 +103,7 @@ def compute_edge_density(img):
     edges = (dy_padded > 15) | (dx_padded > 15)
     return float(edges.mean())
 
+
 def compute_colorfulness(img):
     """Compute colorfulness metric (Hasler & Süsstrunk 2003)."""
     if img is None:
@@ -110,7 +111,10 @@ def compute_colorfulness(img):
     R, G, B = img[:, :, 0], img[:, :, 1], img[:, :, 2]
     rg = R - G
     yb = 0.5 * (R + G) - B
-    return float(np.sqrt(rg.std()**2 + yb.std()**2) + 0.3 * np.sqrt(rg.mean()**2 + yb.mean()**2))
+    return float(
+        np.sqrt(rg.std() ** 2 + yb.std() ** 2) + 0.3 * np.sqrt(rg.mean() ** 2 + yb.mean() ** 2)
+    )
+
 
 def classify_run(input_img, output_img):
     """Classify a run based on visual characteristics."""
@@ -138,6 +142,7 @@ def classify_run(input_img, output_img):
     # Default: partial
     return "PARTIAL", ssim_val, hist_corr, output_colorfulness
 
+
 def analyze_all_runs():
     """Analyze all 400 runs."""
     results = []
@@ -159,7 +164,9 @@ def analyze_all_runs():
                 sample_id = obj_dir.name
 
                 input_path = find_file_case_insensitive(obj_dir, "input.png")
-                output_path = find_file_case_insensitive(obj_dir, f"{engine_display_name}_novel.png")
+                output_path = find_file_case_insensitive(
+                    obj_dir, f"{engine_display_name}_novel.png"
+                )
                 gt_path = find_file_case_insensitive(obj_dir, "gt_novel.png")
 
                 input_img = load_image(input_path)
@@ -168,20 +175,23 @@ def analyze_all_runs():
                 category, ssim_val, hist_corr, colorfulness = classify_run(input_img, output_img)
                 categories[engine_display_name][category] += 1
 
-                results.append({
-                    "engine": engine_display_name,
-                    "sample_id": sample_id,
-                    "batch": batch_dir,
-                    "category": category,
-                    "ssim": round(ssim_val, 4),
-                    "hist_correlation": round(hist_corr, 4),
-                    "output_colorfulness": round(colorfulness, 2),
-                    "input_exists": input_path is not None,
-                    "output_exists": output_path is not None,
-                    "gt_exists": gt_path is not None,
-                })
+                results.append(
+                    {
+                        "engine": engine_display_name,
+                        "sample_id": sample_id,
+                        "batch": batch_dir,
+                        "category": category,
+                        "ssim": round(ssim_val, 4),
+                        "hist_correlation": round(hist_corr, 4),
+                        "output_colorfulness": round(colorfulness, 2),
+                        "input_exists": input_path is not None,
+                        "output_exists": output_path is not None,
+                        "gt_exists": gt_path is not None,
+                    }
+                )
 
     return results, categories
+
 
 def main():
     print("=== Visual Analysis of 400 Runs (Programmatic) ===")
@@ -208,7 +218,7 @@ def main():
         for cat in ["GOOD", "PARTIAL", "PASS_THROUGH", "DEGENERATE", "MISSING"]:
             count = counts.get(cat, 0)
             if count > 0:
-                print(f"    {cat}: {count} ({100*count/total:.1f}%)")
+                print(f"    {cat}: {count} ({100 * count / total:.1f}%)")
 
     # List problematic runs
     problematic = [r for r in results if r["category"] in ("PASS_THROUGH", "DEGENERATE", "MISSING")]
@@ -225,7 +235,9 @@ def main():
     lines.append("## Methodology")
     lines.append("")
     lines.append("Each run was analyzed programmatically using:")
-    lines.append("- **SSIM** (Structural Similarity Index) — measures if output is identical to input")
+    lines.append(
+        "- **SSIM** (Structural Similarity Index) — measures if output is identical to input"
+    )
     lines.append("- **Color histogram correlation** — measures color distribution similarity")
     lines.append("- **Colorfulness** — detects blank/grey/degenerate outputs")
     lines.append("- **Shading gradient** — detects 3D lighting cues (smooth gradients)")
@@ -249,7 +261,9 @@ def main():
         total = sum(counts.values())
         if total == 0:
             continue
-        lines.append(f"| {engine} | {total} | {counts.get('GOOD',0)} | {counts.get('PARTIAL',0)} | {counts.get('PASS_THROUGH',0)} | {counts.get('DEGENERATE',0)} |")
+        lines.append(
+            f"| {engine} | {total} | {counts.get('GOOD', 0)} | {counts.get('PARTIAL', 0)} | {counts.get('PASS_THROUGH', 0)} | {counts.get('DEGENERATE', 0)} |"
+        )
 
     lines.append("")
     lines.append("## Problematic Runs")
@@ -258,9 +272,13 @@ def main():
         lines.append(f"**{len(problematic)} problematic runs found:**")
         lines.append("")
         for r in problematic:
-            lines.append(f"- `{r['engine']}/{r['sample_id']}` — {r['category']} (SSIM={r['ssim']:.3f})")
+            lines.append(
+                f"- `{r['engine']}/{r['sample_id']}` — {r['category']} (SSIM={r['ssim']:.3f})"
+            )
     else:
-        lines.append("✅ **No problematic runs found** — all 400 outputs are valid 3D reconstructions")
+        lines.append(
+            "✅ **No problematic runs found** — all 400 outputs are valid 3D reconstructions"
+        )
 
     lines.append("")
     lines.append("## Key Findings")
@@ -274,14 +292,23 @@ def main():
 
     total_runs = sum(all_counts.values())
     lines.append(f"- **Total runs analyzed:** {total_runs}")
-    lines.append(f"- **GOOD (proper 3D reconstruction):** {all_counts.get('GOOD',0)} ({100*all_counts.get('GOOD',0)/total_runs:.1f}%)")
-    lines.append(f"- **PARTIAL (some artifacts):** {all_counts.get('PARTIAL',0)} ({100*all_counts.get('PARTIAL',0)/total_runs:.1f}%)")
-    lines.append(f"- **PASS_THROUGH (identical to input):** {all_counts.get('PASS_THROUGH',0)} ({100*all_counts.get('PASS_THROUGH',0)/total_runs:.1f}%)")
-    lines.append(f"- **DEGENERATE (blank/grey):** {all_counts.get('DEGENERATE',0)} ({100*all_counts.get('DEGENERATE',0)/total_runs:.1f}%)")
+    lines.append(
+        f"- **GOOD (proper 3D reconstruction):** {all_counts.get('GOOD', 0)} ({100 * all_counts.get('GOOD', 0) / total_runs:.1f}%)"
+    )
+    lines.append(
+        f"- **PARTIAL (some artifacts):** {all_counts.get('PARTIAL', 0)} ({100 * all_counts.get('PARTIAL', 0) / total_runs:.1f}%)"
+    )
+    lines.append(
+        f"- **PASS_THROUGH (identical to input):** {all_counts.get('PASS_THROUGH', 0)} ({100 * all_counts.get('PASS_THROUGH', 0) / total_runs:.1f}%)"
+    )
+    lines.append(
+        f"- **DEGENERATE (blank/grey):** {all_counts.get('DEGENERATE', 0)} ({100 * all_counts.get('DEGENERATE', 0) / total_runs:.1f}%)"
+    )
 
     md_path.write_text("\n".join(lines))
     print(f"\nSaved report to {md_path}")
     print(f"\nAll output in: {OUTPUT_DIR}")
+
 
 if __name__ == "__main__":
     main()

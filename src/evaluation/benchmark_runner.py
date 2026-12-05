@@ -413,6 +413,9 @@ class ProtocolConfig:
     icp_iterations: int = 5
     alignment_yaw_steps: int = 12
     visual_yaw_steps: int = 24
+    # EVAL-38 / EVAL-39: expose previously magic visual-alignment constants.
+    upright_cos_threshold: float = 0.82
+    color_penalty_weight: float = 0.12
     use_vis_transform_for_metrics: bool = False
     include_input_view_metrics: bool = False
 
@@ -587,7 +590,7 @@ def align_mesh_to_gt(
             D = np.diag([1.0, 1.0, 1.0 if d > 0 else -1.0]).astype(np.float32)
             R_step = (Vt.T @ D @ U.T).astype(np.float32)
             R_cand = R_step @ R_total
-            if R_cand[1, 1] < 0.82:
+            if R_cand[1, 1] < protocol.upright_cos_threshold:
                 break
             t_step = m_mean - (p_mean @ R_step.T)
             pts = (pts @ R_step.T) + t_step
@@ -602,7 +605,7 @@ def align_mesh_to_gt(
         if p_col_sub is not None and g_col_sub is not None:
             c_p2g = float(np.mean(np.linalg.norm(p_col_sub - g_col_sub[idx_p2g], axis=1)))
             c_g2p = float(np.mean(np.linalg.norm(g_col_sub - p_col_sub[idx_g2p], axis=1)))
-            col_pen = 0.12 * (c_p2g + c_g2p)
+            col_pen = protocol.color_penalty_weight * (c_p2g + c_g2p)
         score = cd_vis + col_pen
         if score < best_vis_score:
             best_vis_score = score

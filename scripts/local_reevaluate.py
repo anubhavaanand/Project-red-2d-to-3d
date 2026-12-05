@@ -29,22 +29,29 @@ OUTPUT_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "local_reeval"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # GSO Z-up -> OpenGL Y-up rotation (Rx -90)
-GSO_ZUP_TO_YUP_4X4 = np.array([
-    [1.0, 0.0, 0.0, 0.0],
-    [0.0, 0.0, 1.0, 0.0],
-    [0.0, -1.0, 0.0, 0.0],
-    [0.0, 0.0, 0.0, 1.0],
-], dtype=np.float32)
+GSO_ZUP_TO_YUP_4X4 = np.array(
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, -1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ],
+    dtype=np.float32,
+)
+
 
 def bake_texture_to_vertices(tm):
     """Sample a trimesh object's UV texture map into per-vertex ColorVisuals."""
     try:
         from PIL import Image as _PILImage
+
         uv = getattr(tm.visual, "uv", None)
         material = getattr(tm.visual, "material", None)
         img = (
-            getattr(material, "image", None) or getattr(material, "baseColorTexture", None)
-        ) if material is not None else None
+            (getattr(material, "image", None) or getattr(material, "baseColorTexture", None))
+            if material is not None
+            else None
+        )
         if uv is None or img is None:
             return tm.visual
         if not isinstance(img, _PILImage.Image):
@@ -57,9 +64,11 @@ def bake_texture_to_vertices(tm):
         y = np.clip((v * (h - 1)).round().astype(int), 0, h - 1)
         vcol = img[y, x].astype(np.float32) / 255.0
         import trimesh as _trimesh
+
         return _trimesh.visual.ColorVisuals(tm, vertex_colors=vcol)
     except Exception:
         return tm.visual
+
 
 def render_mesh_upright(tm, azimuth_deg, elevation_deg, distance=2.4, resolution=256):
     """Render a trimesh under pyrender with upright camera."""
@@ -94,15 +103,18 @@ def render_mesh_upright(tm, azimuth_deg, elevation_deg, distance=2.4, resolution
 
     az = np.radians(azimuth_deg)
     el = np.radians(elevation_deg)
-    cam_pos = np.array([
-        distance * np.cos(el) * np.sin(az),
-        distance * np.sin(el),
-        distance * np.cos(el) * np.cos(az),
-    ], dtype=np.float32)
+    cam_pos = np.array(
+        [
+            distance * np.cos(el) * np.sin(az),
+            distance * np.sin(el),
+            distance * np.cos(el) * np.cos(az),
+        ],
+        dtype=np.float32,
+    )
     forward = -cam_pos / (np.linalg.norm(cam_pos) + 1e-8)
     world_up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
     right = np.cross(forward, world_up)
-    right /= (np.linalg.norm(right) + 1e-8)
+    right /= np.linalg.norm(right) + 1e-8
     up = np.cross(right, forward)
     pose = np.eye(4, dtype=np.float32)
     pose[:3, 0] = right
@@ -124,14 +136,16 @@ def render_mesh_upright(tm, azimuth_deg, elevation_deg, distance=2.4, resolution
     color = np.array(Image.fromarray(color).resize((resolution, resolution), Image.LANCZOS))
     return color
 
+
 def compute_psnr(img1, img2):
     """Compute PSNR between two images."""
     if img1 is None or img2 is None:
-        return float('nan')
+        return float("nan")
     mse = np.mean((img1.astype(np.float64) - img2.astype(np.float64)) ** 2)
     if mse == 0:
-        return float('inf')
+        return float("inf")
     return 20 * np.log10(255.0 / np.sqrt(mse))
+
 
 def find_qualitative_dir(batch_dir, engine_dir_name, engine_display_name, sample_id):
     """Find the qualitative directory for a given object."""
@@ -145,6 +159,7 @@ def find_qualitative_dir(batch_dir, engine_dir_name, engine_display_name, sample
             return pattern
     return None
 
+
 def find_file_case_insensitive(directory, filename_pattern):
     """Find a file matching pattern (case-insensitive) in directory."""
     if not directory or not directory.exists():
@@ -154,20 +169,14 @@ def find_file_case_insensitive(directory, filename_pattern):
             return f
     return None
 
+
 def main():
+    from _batch_layout import resolve_batch_engines
+
     print("=== Local Re-Evaluation of Exported Meshes ===")
     print()
 
-    BATCH_ENGINES = {
-        "batch1_100obj_v35": [
-            ("triposr", "TripoSR"),
-            ("lgm", "LGM"),
-        ],
-        "batch2_100obj_v35": [
-            ("trellis", "TRELLIS"),
-            ("spar3d", "SPAR3D"),
-        ],
-    }
+    BATCH_ENGINES = resolve_batch_engines(KAGGLE_RUNS)
 
     results = []
 
@@ -220,7 +229,7 @@ def main():
                     if gt_path:
                         img_gt = np.array(Image.open(gt_path).convert("RGB").resize((256, 256)))
 
-                    psnr = compute_psnr(img_novel, img_gt) if img_gt is not None else float('nan')
+                    psnr = compute_psnr(img_novel, img_gt) if img_gt is not None else float("nan")
 
                     result = {
                         "engine": engine_display_name,
@@ -263,13 +272,16 @@ def main():
     for r in results:
         by_engine[r["engine"]].append(r)
 
-    summary_lines = ["\\begin{table}[ht]", "\\centering",
-                     "\\caption{Local re-evaluation under new upright camera}",
-                     "\\label{tab:local_reeval}",
-                     "\\begin{tabular}{lcccc}",
-                     "\\toprule",
-                     "Engine & N & Mean PSNR (dB) & With GT & % Complete \\\\",
-                     "\\midrule"]
+    summary_lines = [
+        "\\begin{table}[ht]",
+        "\\centering",
+        "\\caption{Local re-evaluation under new upright camera}",
+        "\\label{tab:local_reeval}",
+        "\\begin{tabular}{lcccc}",
+        "\\toprule",
+        "Engine & N & Mean PSNR (dB) & With GT & % Complete \\\\",
+        "\\midrule",
+    ]
 
     for engine in ["TripoSR", "LGM", "TRELLIS", "SPAR3D"]:
         er = by_engine.get(engine, [])
@@ -278,10 +290,8 @@ def main():
         psnrs = [r["psnr_new_camera"] for r in er if r["psnr_new_camera"] == r["psnr_new_camera"]]
         n_gt = sum(1 for r in er if r["has_gt_render"])
         pct = 100.0 * len(er) / 100.0
-        mean_psnr = sum(psnrs) / len(psnrs) if psnrs else float('nan')
-        summary_lines.append(
-            f"{engine} & {len(er)} & {mean_psnr:.2f} & {n_gt} & {pct:.0f}\\% \\\\"
-        )
+        mean_psnr = sum(psnrs) / len(psnrs) if psnrs else float("nan")
+        summary_lines.append(f"{engine} & {len(er)} & {mean_psnr:.2f} & {n_gt} & {pct:.0f}\\% \\\\")
 
     summary_lines += ["\\bottomrule", "\\end{tabular}", "\\end{table}"]
 
@@ -289,6 +299,7 @@ def main():
     summary_tex.write_text("\n".join(summary_lines))
     print(f"Saved LaTeX summary to {summary_tex}")
     print(f"\nOutput directory: {OUTPUT_DIR}")
+
 
 if __name__ == "__main__":
     main()

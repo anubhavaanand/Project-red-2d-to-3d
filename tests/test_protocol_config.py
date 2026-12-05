@@ -37,6 +37,8 @@ class TestDefaults:
         assert default.icp_iterations == 5
         assert default.alignment_yaw_steps == 12
         assert default.visual_yaw_steps == 24
+        assert default.upright_cos_threshold == pytest.approx(0.82)
+        assert default.color_penalty_weight == pytest.approx(0.12)
 
     def test_is_frozen(self):
         PC, default = _protocol_config()

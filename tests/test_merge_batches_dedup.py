@@ -110,6 +110,25 @@ class TestMergeAll:
         monkeypatch.chdir(tmp_path)
         mb.merge_all([str(d)])  # no rows, but must not raise
 
+    def test_explicit_output_dir_leaves_inputs_untouched(self, mb, tmp_path):
+        d1 = tmp_path / "run_in"
+        out = tmp_path / "merged_out"
+        d1.mkdir()
+        (d1 / "triposr_results.json").write_text(json.dumps([_row("TripoSR", "o1")]))
+        mb.merge_all([str(d1)], output_dir=out)
+        assert (out / "unified_4models.csv").exists()
+        assert not (d1 / "unified_4models.csv").exists()
+        assert not (d1 / "pareto_4models.png").exists()
+
+    def test_pareto_plot_written_when_matplotlib_installed(self, mb, tmp_path):
+        pytest.importorskip("matplotlib")
+        d1 = tmp_path / "run_in"
+        out = tmp_path / "merged_out"
+        d1.mkdir()
+        (d1 / "triposr_results.json").write_text(json.dumps([_row("TripoSR", "o1")]))
+        mb.merge_all([str(d1)], output_dir=out)
+        assert (out / "pareto_4models.png").exists()
+
 
 class TestSourceContract:
     def test_first_row_wins_no_longer_uses_a_set(self):
