@@ -53,13 +53,26 @@ class TestDetachedRunnerParsers:
         assert args.legacy_no_delight is False
         assert args.remesh == "none"
         assert args.remesh_vertex_count == -1
+        assert args.autocast is False
+        assert args.bg_backend == "rembg"
 
         args_legacy = run_spar3d.build_parser().parse_args(
-            ["--legacy-no-delight", "--remesh", "triangle", "--remesh-vertex-count", "4000"]
+            [
+                "--legacy-no-delight",
+                "--remesh",
+                "triangle",
+                "--remesh-vertex-count",
+                "4000",
+                "--autocast",
+                "--bg-backend",
+                "transparent_background",
+            ]
         )
         assert args_legacy.legacy_no_delight is True
         assert args_legacy.remesh == "triangle"
         assert args_legacy.remesh_vertex_count == 4000
+        assert args_legacy.autocast is True
+        assert args_legacy.bg_backend == "transparent_background"
 
 
 class TestDetachedRunnerWiring:
@@ -104,6 +117,7 @@ class TestDetachedRunnerWiring:
         kwargs = fake_mod.Spar3dEngine.call_args.kwargs
         assert kwargs["estimate_illumination"] is True
         assert kwargs["remesh"] == "none"
+        assert kwargs["use_autocast"] is False
         mock_run.assert_called_once()
 
         fake_mod.reset_mock()
@@ -111,5 +125,6 @@ class TestDetachedRunnerWiring:
             patch.dict(sys.modules, {"src.engines.spar3d_engine": fake_mod}),
             patch("src.runners.run_spar3d.run_detached_engine"),
         ):
-            run_spar3d.main(["--legacy-no-delight"])
+            run_spar3d.main(["--legacy-no-delight", "--autocast"])
         assert fake_mod.Spar3dEngine.call_args.kwargs["estimate_illumination"] is False
+        assert fake_mod.Spar3dEngine.call_args.kwargs["use_autocast"] is True

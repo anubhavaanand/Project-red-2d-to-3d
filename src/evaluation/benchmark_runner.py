@@ -917,16 +917,18 @@ class BenchmarkRunner:
         protocol: ProtocolConfig = DEFAULT_PROTOCOL,
         max_retries: int = 2,
         manifest_path: str | Path | None = None,
+        bg_backend: str = "rembg",
     ):
         self.dataset_path = Path(dataset_path)
         self.engines = engines
         self.num_samples = num_samples
         self.object_ids = object_ids
         self.manifest_path = Path(manifest_path) if manifest_path is not None else None
+        self.bg_backend = bg_backend
         self.num_points = num_points
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.bg_remover = BackgroundRemover()
+        self.bg_remover = BackgroundRemover(backend=bg_backend)
         self.save_mesh_limit = save_mesh_limit
         self.max_wall_minutes = max_wall_minutes
         # EVAL-13: exposed so the protocol's ICP subsample is configurable.

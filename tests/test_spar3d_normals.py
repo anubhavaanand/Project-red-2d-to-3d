@@ -18,7 +18,7 @@ def _ensure():
         for n in tree.body
         if isinstance(n, ast.FunctionDef) and n.name == "_ensure_outward_normals"
     )
-    ns = {}
+    ns = {"np": np}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(ENGINE), "exec"), ns)
     return ns["_ensure_outward_normals"]
 
@@ -100,4 +100,18 @@ class TestUnderlyingAssumption:
     def test_fix_normals_repairs_winding(self):
         tm = _mesh(invert=True)
         tm.fix_normals()
+        assert tm.volume > 0
+
+    def test_triangle_soup_fallback_when_fix_normals_leaves_negative_volume(self):
+        """Issue #396: unshared 3xF triangle soups stay non-watertight after fix_normals()."""
+        base = _mesh(invert=True)
+        soup_verts = base.vertices[base.faces].reshape(-1, 3)
+        soup_faces = np.arange(len(soup_verts), dtype=np.int64).reshape(-1, 3)
+        tm = trimesh.Trimesh(vertices=soup_verts, faces=soup_faces, process=False)
+        assert not tm.is_watertight
+        assert tm.volume < 0
+        # Simulate fix_normals() being unable to propagate across unshared soup edges
+        tm.fix_normals = lambda: None
+        note = _ensure()(tm)
+        assert note == "inverted (negative volume) -> fixed (soup flip)"
         assert tm.volume > 0

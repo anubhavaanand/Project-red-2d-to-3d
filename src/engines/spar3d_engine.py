@@ -4,7 +4,9 @@ SPAR3D Engine — audited wrapper for Stability-AI/stable-point-aware-3d (arXiv:
 
 from __future__ import annotations
 
+import functools
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Literal
 
@@ -154,6 +156,31 @@ def _load_spar3d_weights(spar3d_cls, repo_id: str, revision: str, low_vram_mode:
     )
 
 
+def _deterministic_float32_to_uint8_np(image: np.ndarray, dither: bool = False) -> np.ndarray:
+    """Convert [0, 1] float32 texture arrays to uint8 without stochastic dithering or torch-dtype bugs (#396)."""
+    del dither
+    return (np.clip(np.asarray(image, dtype=np.float32), 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+
+
+def _wrap_dynamic_eval(model: Any) -> Any:
+    """Ensure low_vram_mode dynamic submodule loaders leave newly attached modules in .eval() (#396)."""
+    for attr in ("_load_pdiff_modules", "_load_main_modules", "_load_estimator_modules"):
+        orig = getattr(model, attr, None)
+        if not callable(orig) or getattr(orig, "_eval_wrapped", False):
+            continue
+
+        @functools.wraps(orig)
+        def _wrapped(*args, _orig=orig, _model=model, **kwargs):
+            out = _orig(*args, **kwargs)
+            if hasattr(_model, "eval"):
+                _model.eval()
+            return out
+
+        _wrapped._eval_wrapped = True
+        setattr(model, attr, _wrapped)
+    return model
+
+
 class Spar3dEngine(AbstractEngine):
     def __init__(
         self,
@@ -164,6 +191,7 @@ class Spar3dEngine(AbstractEngine):
         estimate_illumination: bool = True,
         remesh: Literal["none", "triangle", "quad"] = "none",
         remesh_vertex_count: int = -1,
+        use_autocast: bool = False,
     ):
         self.device = device
         self.texture_resolution = texture_resolution
@@ -172,6 +200,7 @@ class Spar3dEngine(AbstractEngine):
         self.estimate_illumination = estimate_illumination
         self.remesh = remesh
         self.remesh_vertex_count = int(remesh_vertex_count)
+        self.use_autocast = bool(use_autocast)
         self.model = None
         self._foreground_crop = None
 
@@ -209,8 +238,23 @@ class Spar3dEngine(AbstractEngine):
                 ]
             )
 
+            import spar3d.system as spar3d_system
             from spar3d.system import SPAR3D
             from spar3d.utils import foreground_crop
+
+            # Issue #396: honor engine device instead of hardcoded get_device(), and
+            # avoid stochastic texture dithering / upstream astype(torch.uint8) bug.
+            if hasattr(spar3d_system, "get_device"):
+                spar3d_system.get_device = lambda _dev=self.device: str(_dev)
+            try:
+                import spar3d.models.utils as spar3d_model_utils
+
+                if hasattr(spar3d_model_utils, "float32_to_uint8_np"):
+                    spar3d_model_utils.float32_to_uint8_np = _deterministic_float32_to_uint8_np
+            except ImportError:
+                pass
+            if hasattr(spar3d_system, "float32_to_uint8_np"):
+                spar3d_system.float32_to_uint8_np = _deterministic_float32_to_uint8_np
 
             print(f"[SPAR3D] Loading model (low_vram_mode={self.low_vram_mode}) …")
             try:
@@ -243,6 +287,7 @@ class Spar3dEngine(AbstractEngine):
                         "Set SPAR3D_ALLOW_MIRROR=1 to allow fallback to third-party mirror."
                     ) from e
             self.model.to(self.device).eval()
+            _wrap_dynamic_eval(self.model)
             self._foreground_crop = foreground_crop
             print("[SPAR3D] Model loaded.")
 
@@ -350,13 +395,19 @@ class Spar3dEngine(AbstractEngine):
         torch.manual_seed(42)
         np.random.seed(42)
 
-        mesh_out, _ = self.model.run_image(
-            rgba,
-            bake_resolution=self.texture_resolution,
-            remesh=self.remesh,
-            vertex_count=self.remesh_vertex_count,
-            estimate_illumination=self.estimate_illumination,
+        amp_ctx = (
+            torch.amp.autocast("cuda")
+            if self.use_autocast and str(self.device).startswith("cuda")
+            else nullcontext()
         )
+        with amp_ctx:
+            mesh_out, _ = self.model.run_image(
+                rgba,
+                bake_resolution=self.texture_resolution,
+                remesh=self.remesh,
+                vertex_count=self.remesh_vertex_count,
+                estimate_illumination=self.estimate_illumination,
+            )
         latency = time.perf_counter() - t0
 
         tm = _extract_mesh_object(mesh_out)
@@ -417,6 +468,7 @@ class Spar3dEngine(AbstractEngine):
                 "crop_error": crop_error,
                 "estimate_illumination": self.estimate_illumination,
                 "remesh": self.remesh,
+                "use_autocast": self.use_autocast,
             },
         )
 

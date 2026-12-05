@@ -60,6 +60,12 @@ def add_common_runner_args(parser: argparse.ArgumentParser, default_output: str)
         action="store_true",
         help="Skip post-run validate_results.py completeness gate.",
     )
+    parser.add_argument(
+        "--bg-backend",
+        choices=("rembg", "transparent_background"),
+        default="rembg",
+        help="Foreground matting backend (default: rembg; transparent_background matches SPAR3D run.py).",
+    )
 
 
 def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace) -> Path:
@@ -108,6 +114,7 @@ def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace)
         max_wall_minutes=args.max_wall_minutes,
         protocol=protocol,
         manifest_path=manifest_path,
+        bg_backend=getattr(args, "bg_backend", "rembg"),
     )
     runner.run()
     runner.save_results(results_json.name)
@@ -137,6 +144,7 @@ def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace)
         "engine": engine_name,
         "manifest": str(manifest_path),
         "num_samples": num_samples,
+        "bg_backend": getattr(args, "bg_backend", "rembg"),
         "input_pose_deg": {"azimuth": args.input_azimuth, "elevation": args.input_elevation},
         "eval_pose_deg": {"azimuth": args.eval_azimuth, "elevation": args.eval_elevation},
         "engine_info": engine.get_engine_info() if hasattr(engine, "get_engine_info") else {},

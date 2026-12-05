@@ -22,6 +22,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--remesh", choices=("none", "triangle", "quad"), default="none")
     parser.add_argument("--remesh-vertex-count", type=int, default=-1)
+    parser.add_argument(
+        "--autocast",
+        action="store_true",
+        help="Run SPAR3D under torch.amp.autocast('cuda') matching upstream run.py.",
+    )
     return parser
 
 
@@ -39,6 +44,7 @@ def main(argv: list[str] | None = None) -> None:
         estimate_illumination=not args.legacy_no_delight,
         remesh=args.remesh,
         remesh_vertex_count=args.remesh_vertex_count,
+        use_autocast=args.autocast,
     )
     run_detached_engine(engine, "SPAR3D", args)
 
