@@ -400,7 +400,9 @@ class Spar3dEngine(AbstractEngine):
             if self.use_autocast and str(self.device).startswith("cuda")
             else nullcontext()
         )
-        with amp_ctx:
+        # SEC-15: re-apply scoped compat shims during inference because
+        # vendored Dinov2Model.forward calls PreTrainedModel.get_head_mask.
+        with spar3d_compat_shims(), amp_ctx:
             mesh_out, _ = self.model.run_image(
                 rgba,
                 bake_resolution=self.texture_resolution,
