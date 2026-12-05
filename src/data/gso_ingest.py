@@ -19,6 +19,10 @@ from .manifests import manifest_object_ids
 
 DEFAULT_GSO_REPO = "suvadityamuk/google-scanned-objects-raw"
 FUEL_GSO_BASE = "https://fuel.gazebosim.org/1.0/GoogleResearch/models"
+FUEL_FALLBACK_BASES = (
+    FUEL_GSO_BASE,
+    "https://fuel.gazebosim.org/1.0/OpenRobotics/models",
+)
 
 
 def _has_mesh_dir(obj_dir: Path) -> bool:
@@ -29,26 +33,34 @@ def _has_mesh_dir(obj_dir: Path) -> bool:
 
 
 def _download_fuel_zip(obj_id: str, dest_dir: Path) -> str:
-    """Download an official Google Research GSO zip from Gazebo Fuel (no auth needed)."""
+    """Download an official GSO zip from Gazebo Fuel (trying GoogleResearch then OpenRobotics)."""
+    import urllib.error
     import urllib.parse
     import urllib.request
 
     q = urllib.parse.quote(obj_id, safe="")
-    url = f"{FUEL_GSO_BASE}/{q}/1/{q}.zip"
-    if not url.startswith("https://"):
-        raise ValueError(f"Refusing non-HTTPS URL: {url}")
     out_zip = dest_dir / f"{obj_id}.zip"
-    req = urllib.request.Request(url, headers={"User-Agent": "image-to-3d-benchmark/1.0"})
     last_err: Exception | None = None
-    for attempt in range(1, 5):
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
-                out_zip.write_bytes(resp.read())
-            return str(out_zip)
-        except Exception as exc:
-            last_err = exc
-            print(f"[GSO Ingest] Fuel retry {attempt}/4 for {obj_id}: {exc}")
-    raise RuntimeError(f"Failed downloading {obj_id} from Gazebo Fuel ({url})") from last_err
+    for base in FUEL_FALLBACK_BASES:
+        url = f"{base}/{q}/1/{q}.zip"
+        if not url.startswith("https://"):
+            raise ValueError(f"Refusing non-HTTPS URL: {url}")
+        req = urllib.request.Request(url, headers={"User-Agent": "image-to-3d-benchmark/1.0"})
+        for attempt in range(1, 5):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
+                    out_zip.write_bytes(resp.read())
+                return str(out_zip)
+            except urllib.error.HTTPError as exc:
+                last_err = exc
+                if exc.code == 404:
+                    print(f"[GSO Ingest] Fuel 404 at {url}; trying next owner")
+                    break
+                print(f"[GSO Ingest] Fuel retry {attempt}/4 for {obj_id}: {exc}")
+            except Exception as exc:
+                last_err = exc
+                print(f"[GSO Ingest] Fuel retry {attempt}/4 for {obj_id}: {exc}")
+    raise RuntimeError(f"Failed downloading {obj_id} from Gazebo Fuel") from last_err
 
 
 def _extract_mesh_archive(zp: str, zname: str, obj_id: str, root: Path) -> None:
@@ -60,15 +72,23 @@ def _extract_mesh_archive(zp: str, zname: str, obj_id: str, root: Path) -> None:
                 if not target.is_relative_to(extract_root):
                     raise ValueError(f"Unsafe path in archive {zname}: {member.filename}")
             zf.extractall(extract_dir)
-        hits = list(extract_root.rglob("*.obj")) + list(extract_root.rglob("*.ply"))
+        hits = sorted(list(extract_root.rglob("*.obj")) + list(extract_root.rglob("*.ply")))
+        visual_hits = [h for h in hits if not h.stem.lower().endswith("_col")]
+        if visual_hits:
+            hits = visual_hits
         if not hits:
             raise RuntimeError(f"Archive {zname} contained no .obj/.ply mesh")
         mdir = root / obj_id / "meshes"
         mdir.mkdir(parents=True, exist_ok=True)
         for hit in hits:
             shutil.copy2(hit, mdir / hit.name)
-        for sib in hits[0].parent.iterdir():
-            if sib.suffix.lower() in (".mtl", ".png", ".jpg", ".jpeg"):
+        for sib in sorted(hits[0].parent.iterdir()):
+            if sib.suffix.lower() in (
+                ".mtl",
+                ".png",
+                ".jpg",
+                ".jpeg",
+            ) and not sib.stem.lower().endswith("_col"):
                 shutil.copy2(sib, mdir / sib.name)
         for tex in extract_root.rglob("*.png"):
             if not (mdir / tex.name).exists():
