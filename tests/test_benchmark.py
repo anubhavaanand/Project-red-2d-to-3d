@@ -468,47 +468,41 @@ class TestAPISmoke:
 
 
 class TestNotebookStructure:
-    """Validate Kaggle notebook structure without executing them."""
+    """Validate the 4 detached 1-engine Kaggle notebooks without executing them."""
+
+    ENGINE_KERNELS = {
+        "triposr": ("kaggle/triposr_only/kernel_triposr_only.ipynb", "src.runners.run_triposr"),
+        "lgm": ("kaggle/lgm_only/kernel_lgm_only.ipynb", "src.runners.run_lgm"),
+        "trellis": ("kaggle/trellis_only/kernel_trellis_only.ipynb", "src.runners.run_trellis"),
+        "spar3d": ("kaggle/spar3d_only/kernel_spar3d_only.ipynb", "src.runners.run_spar3d"),
+    }
 
     @pytest.fixture
-    def batch1_notebook(self):
-        path = (
-            Path(__file__).parent.parent / "kaggle" / "batch1" / "kernel_batch1_triposr_lgm.ipynb"
-        )
-        if not path.exists():
-            pytest.skip("Batch 1 notebook not found")
-        with open(path) as f:
-            return json.load(f)
+    def detached_notebooks(self):
+        root = Path(__file__).parent.parent
+        loaded = {}
+        for engine, (rel, runner_mod) in self.ENGINE_KERNELS.items():
+            path = root / rel
+            assert path.exists(), f"Missing detached kernel: {rel}"
+            loaded[engine] = (json.loads(path.read_text()), runner_mod)
+        return loaded
 
-    @pytest.fixture
-    def batch2_notebook(self):
-        path = (
-            Path(__file__).parent.parent
-            / "kaggle"
-            / "batch2"
-            / "kernel_batch2_trellis_spar3d.ipynb"
-        )
-        if not path.exists():
-            pytest.skip("Batch 2 notebook not found")
-        with open(path) as f:
-            return json.load(f)
-
-    def test_notebook_valid_json(self, batch1_notebook, batch2_notebook):
+    def test_notebook_valid_json(self, detached_notebooks):
         """Notebooks should be valid JSON with required fields."""
-        for nb in [batch1_notebook, batch2_notebook]:
+        for nb, _ in detached_notebooks.values():
             assert "cells" in nb
             assert "metadata" in nb
             assert "nbformat" in nb
             assert isinstance(nb["cells"], list)
             assert len(nb["cells"]) > 0
 
-    def test_notebook_has_code_cells(self, batch1_notebook, batch2_notebook):
+    def test_notebook_has_code_cells(self, detached_notebooks):
         """Notebooks should have code cells."""
-        for nb in [batch1_notebook, batch2_notebook]:
+        for nb, _ in detached_notebooks.values():
             code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
             assert len(code_cells) > 0
 
-    def test_notebook_code_cells_valid_python(self, batch1_notebook, batch2_notebook):
+    def test_notebook_code_cells_valid_python(self, detached_notebooks):
         """All code cells should contain valid Python syntax.
 
         IPython magics and shell escapes (``!pip install``, ``%matplotlib``) are
@@ -516,7 +510,7 @@ class TestNotebookStructure:
         """
         import ast
 
-        for nb in [batch1_notebook, batch2_notebook]:
+        for nb, _ in detached_notebooks.values():
             for i, cell in enumerate(nb["cells"]):
                 if cell["cell_type"] != "code":
                     continue
@@ -535,23 +529,18 @@ class TestNotebookStructure:
                 except SyntaxError as e:
                     pytest.fail(f"Syntax error in cell {i}: {e}")
 
-    def test_notebook_has_markdown_cells(self, batch1_notebook, batch2_notebook):
+    def test_notebook_has_markdown_cells(self, detached_notebooks):
         """Notebooks should have markdown cells for documentation."""
-        for nb in [batch1_notebook, batch2_notebook]:
+        for nb, _ in detached_notebooks.values():
             md_cells = [c for c in nb["cells"] if c["cell_type"] == "markdown"]
             assert len(md_cells) > 0
 
-    def test_batch1_has_required_engines(self, batch1_notebook):
-        """Batch 1 notebook should reference TripoSR and LGM."""
-        all_source = " ".join("".join(c["source"]) for c in batch1_notebook["cells"])
-        assert "TripoSR" in all_source or "triposr" in all_source
-        assert "LGM" in all_source or "lgm" in all_source
-
-    def test_batch2_has_required_engines(self, batch2_notebook):
-        """Batch 2 notebook should reference TRELLIS and SPAR3D."""
-        all_source = " ".join("".join(c["source"]) for c in batch2_notebook["cells"])
-        assert "TRELLIS" in all_source or "trellis" in all_source
-        assert "SPAR3D" in all_source or "spar3d" in all_source
+    def test_detached_notebooks_invoke_expected_runners(self, detached_notebooks):
+        """Each isolated kernel invokes its matching src.runners module."""
+        for engine, (nb, runner_mod) in detached_notebooks.items():
+            all_source = " ".join("".join(c["source"]) for c in nb["cells"])
+            assert runner_mod in all_source, f"{engine} notebook missing {runner_mod}"
+            assert "MANIFEST_PATH" in all_source
 
 
 # =============================================================================

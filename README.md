@@ -76,10 +76,10 @@ image-to-3d-benchmark/
 │   ├── COMPILE.md                # CUDA extension build guide
 │   └── PROJECT_STATUS.md         # historical run log
 ├── kaggle/
-│   ├── batch1/                   # TripoSR + LGM kernel (final v35 run)
-│   ├── batch2/                   # TRELLIS + SPAR3D kernel (final v35 run)
-│   ├── triposr_only/             # isolated TripoSR run
-│   └── verify/                   # render verification kernel
+│   ├── triposr_only/             # isolated TripoSR detached Kaggle kernel
+│   ├── lgm_only/                 # isolated LGM detached Kaggle kernel
+│   ├── trellis_only/             # isolated TRELLIS detached Kaggle kernel
+│   └── spar3d_only/              # isolated SPAR3D detached Kaggle kernel
 ├── results/
 │   ├── README.md                 # which files are canonical
 │   ├── unified_results_4engines.csv        # canonical-10 subset (40 rows)
@@ -160,18 +160,23 @@ df = runner.run()
 print(runner.get_summary_df())
 ```
 
-Full runs are executed on Kaggle T4 kernels:
+Full runs are executed in isolated 1-engine-per-batch Kaggle T4 kernels (2 GPU slots at a time):
 
 ```bash
-kaggle kernels push -p kaggle/batch1   # TripoSR + LGM
-kaggle kernels push -p kaggle/batch2   # TRELLIS + SPAR3D
+kaggle kernels push -p kaggle/triposr_only   # TripoSR
+kaggle kernels push -p kaggle/lgm_only       # LGM
+kaggle kernels push -p kaggle/trellis_only   # TRELLIS
+kaggle kernels push -p kaggle/spar3d_only    # SPAR3D (requires HF_TOKEN secret)
 ```
 
-Upload `handpicked.txt` as a kernel input to reproduce the exact 100-object catalog. Kernel outputs are downloaded into `kaggle_runs/batch*_100obj_v35/outputs`; figure regeneration expects those directories plus `data/gso` alongside the repository:
+Each kernel runs `python -m src.runners.run_<engine>` against `datasets/gso_eval_v2_clean.json` (or `datasets/gso_smoke_v2.json` for smoke runs). Download the four per-engine output trees into `kaggle_runs/{triposr,lgm,trellis,spar3d}_only/outputs` to merge and regenerate figures:
 
 ```bash
-python scripts/merge_batches.py ../kaggle_runs/batch1_100obj_v35/outputs \
-                                 ../kaggle_runs/batch2_100obj_v35/outputs
+python scripts/merge_batches.py ../kaggle_runs/triposr_only/outputs \
+                                 ../kaggle_runs/lgm_only/outputs \
+                                 ../kaggle_runs/trellis_only/outputs \
+                                 ../kaggle_runs/spar3d_only/outputs \
+                                 --out ../merged_v2
 python scripts/rebuild_figures.py        # --root/--csv/--gso-dir/--out-dir override the paths
 ```
 
