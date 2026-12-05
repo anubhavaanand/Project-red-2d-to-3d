@@ -77,7 +77,8 @@ class TestEngineImportsAreLazy:
 class TestNoRegressionOnEngineUsage:
     def test_get_engine_still_constructs_with_device(self):
         src = APP_PY.read_text()
-        assert "engine_cls(device=DEVICE)" in src
+        assert "engine_cls(device=device)" in src
+        assert "device = get_device()" in src
 
     def test_trellis_keeps_its_specific_kwargs(self):
         src = APP_PY.read_text()
