@@ -182,3 +182,50 @@ class TestFuelIngestFallback:
         _extract_mesh_archive(zip_path, "Dino_3.zip", "Dino_3", ds_root)
         assert (ds_root / "Dino_3" / "meshes" / "model.obj").is_file()
         assert (ds_root / "Dino_3" / "meshes" / "texture.png").is_file()
+
+    def test_download_fuel_zip_falls_back_to_openrobotics_and_skips_collision_obj(
+        self, tmp_path, monkeypatch
+    ):
+        import io
+        import urllib.error
+        import urllib.request
+        import zipfile
+
+        from src.data.gso_ingest import _download_fuel_zip, _extract_mesh_archive
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("meshes/LampAndStand_Col.obj", "v 0 0 0\n")
+            zf.writestr("meshes/LampAndStand.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+            zf.writestr("meshes/LampAndStand_Diffuse.png", b"\x89PNG\r\n\x1a\n")
+        raw_zip = buf.getvalue()
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return raw_zip
+
+        seen_urls = []
+
+        def _fake_urlopen(req, timeout=60):
+            seen_urls.append(req.full_url)
+            if "/GoogleResearch/" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+            return _FakeResp()
+
+        monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+        zip_path = _download_fuel_zip("LampAndStand", tmp_path)
+        assert seen_urls == [
+            "https://fuel.gazebosim.org/1.0/GoogleResearch/models/LampAndStand/1/LampAndStand.zip",
+            "https://fuel.gazebosim.org/1.0/OpenRobotics/models/LampAndStand/1/LampAndStand.zip",
+        ]
+
+        ds_root = tmp_path / "gso"
+        _extract_mesh_archive(zip_path, "LampAndStand.zip", "LampAndStand", ds_root)
+        assert (ds_root / "LampAndStand" / "meshes" / "LampAndStand.obj").is_file()
+        assert not (ds_root / "LampAndStand" / "meshes" / "LampAndStand_Col.obj").exists()

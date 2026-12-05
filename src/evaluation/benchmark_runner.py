@@ -335,12 +335,14 @@ def load_gso_samples(
             novel_views = sorted(img_candidates)[1:5]
 
         mesh_candidates = (
-            list((obj_dir / "meshes").glob("*.obj"))
-            + list((obj_dir / "meshes").glob("*.ply"))
-            + list(obj_dir.glob("*.obj"))
-            + list(obj_dir.glob("*.ply"))
+            sorted((obj_dir / "meshes").glob("*.obj"))
+            + sorted((obj_dir / "meshes").glob("*.ply"))
+            + sorted(obj_dir.glob("*.obj"))
+            + sorted(obj_dir.glob("*.ply"))
         )
-        gt_mesh_path = mesh_candidates[0] if mesh_candidates else None
+        visual_meshes = [m for m in mesh_candidates if not m.stem.lower().endswith("_col")]
+        ordered_meshes = visual_meshes or mesh_candidates
+        gt_mesh_path = ordered_meshes[0] if ordered_meshes else None
 
         gt_points = None
         gt_colors = None
