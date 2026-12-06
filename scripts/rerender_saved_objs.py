@@ -21,14 +21,17 @@ from __future__ import annotations
 import argparse
 import gc
 import json
-import numpy as np
 import os
 import sys
 from pathlib import Path
 
+import numpy as np
+
 
 def _parse_args(argv):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--kaggle-dir", required=True, help="root of kaggle_runs_v2")
     ap.add_argument("--out-dir", required=True, help="output dir for single-gamma preview")
     ap.add_argument("--gt-dir", default=None, help="GSO data dir; default <ws>/data/gso")
@@ -42,8 +45,8 @@ def _parse_args(argv):
 
 def _stub_optional_deps():
     """Stub heavy optional deps (torch/lpips/rembg) so the renderer imports on CPU."""
-    import types
     import importlib.util
+    import types
 
     for name in ("torch", "lpips", "rembg"):
         if importlib.util.find_spec(name) is None and name not in sys.modules:
@@ -54,7 +57,6 @@ def _stub_optional_deps():
 
 
 def _fg_stats(img):
-    import numpy as np
 
     a = np.asarray(img, dtype=np.float32)
     fg = np.min(a, axis=-1) < 250.0
@@ -70,24 +72,22 @@ def _fg_stats(img):
 
 
 def _psnr(a, b):
-    import numpy as np
 
     a = np.asarray(a, np.float32)
     b = np.asarray(b, np.float32)
     mse = ((a - b) ** 2).mean()
-    return float("inf") if mse == 0 else float(10.0 * np.log10(255.0 ** 2 / mse))
+    return float("inf") if mse == 0 else float(10.0 * np.log10(255.0**2 / mse))
 
 
 def _ssim(a, b):
+    import numpy as _np
     from skimage.metrics import structural_similarity as s
 
-    import numpy as _np
     return float(s(_np.asarray(a), _np.asarray(b), channel_axis=-1, data_range=255))
 
 
 def _load_meshobj(br, path):
     """Load a saved *_mesh.obj into a Mesh3D without keeping trimesh objects alive."""
-    import numpy as np
     import trimesh
 
     tm = trimesh.load(str(path), force="mesh")
@@ -112,10 +112,9 @@ def main(argv=None):
 
     _stub_optional_deps()
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from src.evaluation import benchmark_runner as br
-
     from PIL import Image
-    import numpy as np
+
+    from src.evaluation import benchmark_runner as br
 
     kaggle = Path(args.kaggle_dir)
     out_root = Path(args.out_dir)
@@ -194,9 +193,7 @@ def main(argv=None):
 
             if records:
                 metrics = [r for r in records if r["sample_id"] == sid]
-                (sample_dir / "psnr_ssim_chroma.json").write_text(
-                    json.dumps(metrics, indent=2)
-                )
+                (sample_dir / "psnr_ssim_chroma.json").write_text(json.dumps(metrics, indent=2))
 
     (out_root / "summary.json").write_text(json.dumps(records, indent=2))
     print(f"[rerender] done: {n_done} renders, {n_fail} failures, {len(records)} records")
