@@ -1,0 +1,35 @@
+{
+  "dataset": "Google Scanned Objects (GSO) v2.1 LGM Elevation=0.0 Ablation Subset",
+  "source": "huggingface.co/datasets/suvadityamuk/google-scanned-objects-raw",
+  "version": "2.1-lgm-ablation",
+  "count": 10,
+  "selection_criteria": "10 clean single objects showing severe LGM cyan/pink floaters or elevation squash under --elevation 15.0, prepared for isolated LGM_ELEVATION=0.0 Kaggle ablation.",
+  "regime_counts": {
+    "core_clean": 9,
+    "stress_concave_thin": 1
+  },
+  "regimes": {
+    "3D_Dollhouse_Refrigerator": "core_clean",
+    "3D_Dollhouse_Sink": "core_clean",
+    "ACE_Coffee_Mug_Kristen_16_oz_cup": "core_clean",
+    "Android_Lego": "core_clean",
+    "FIRE_TRUCK": "core_clean",
+    "JBL_Charge_Speaker_portable_wireless_wired_Green": "core_clean",
+    "Logitech_Ultimate_Ears_Boom_Wireless_Speaker_Night_Black": "core_clean",
+    "Razer_Kraken_Pro_headset_Full_size_Black": "stress_concave_thin",
+    "Schleich_African_Black_Rhino": "core_clean",
+    "Schleich_Hereford_Bull": "core_clean"
+  },
+  "object_ids": [
+    "3D_Dollhouse_Refrigerator",
+    "3D_Dollhouse_Sink",
+    "ACE_Coffee_Mug_Kristen_16_oz_cup",
+    "Android_Lego",
+    "FIRE_TRUCK",
+    "JBL_Charge_Speaker_portable_wireless_wired_Green",
+    "Logitech_Ultimate_Ears_Boom_Wireless_Speaker_Night_Black",
+    "Razer_Kraken_Pro_headset_Full_size_Black",
+    "Schleich_African_Black_Rhino",
+    "Schleich_Hereford_Bull"
+  ]
+}

@@ -51,6 +51,11 @@ def add_common_runner_args(parser: argparse.ArgumentParser, default_output: str)
         help="Also score additive 20-deg input-view PSNR/LPIPS/SSIM columns (Option C, #375).",
     )
     parser.add_argument(
+        "--single-gamma",
+        action="store_true",
+        help="Remove double sRGB encoding on vertex-colored prediction renders (EVAL-36).",
+    )
+    parser.add_argument(
         "--skip-ingest",
         action="store_true",
         help="Skip HuggingFace GSO download/rendering and use existing assets on disk.",
@@ -101,6 +106,7 @@ def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace)
     protocol = ProtocolConfig(
         use_vis_transform_for_metrics=bool(args.use_vis_transform_for_metrics),
         include_input_view_metrics=bool(args.include_input_view_metrics),
+        single_gamma=bool(getattr(args, "single_gamma", False)),
     )
 
     runner = BenchmarkRunner(
