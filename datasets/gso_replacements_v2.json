@@ -1,0 +1,33 @@
+{
+  "dataset": "Google Scanned Objects (GSO) v2.1 Differential Replacements",
+  "source": "huggingface.co/datasets/suvadityamuk/google-scanned-objects-raw",
+  "version": "2.1-replacements",
+  "count": 9,
+  "selection_criteria": "9 visually verified single-object replacements swapping out 5 core_clean multi-object leaks, 2 upstream GSO mislabels (045 Android-as-Triceratops, 028 white-bowl-as-FryPan), 1 head-on Orca view, and 1 solid box in stress_concave_thin.",
+  "regime_counts": {
+    "stress_specular_metallic": 1,
+    "core_clean": 8
+  },
+  "regimes": {
+    "Aroma_Stainless_Steel_Milk_Frother_2_Cup": "stress_specular_metallic",
+    "Chefmate_8_Frypan": "core_clean",
+    "Embark_Lunch_Cooler_Blue": "core_clean",
+    "Focus_8643_Lime_Squeezer_10x35x188_Enamelled_Aluminum_Light": "core_clean",
+    "Lalaloopsy_Peanut_Big_Top_Tricycle": "core_clean",
+    "MINI_EXCAVATOR": "core_clean",
+    "MINI_FIRE_ENGINE": "core_clean",
+    "Nintendo_2DS_Crimson_Red": "core_clean",
+    "OXO_Soft_Works_Can_Opener_SnapLock": "core_clean"
+  },
+  "object_ids": [
+    "Aroma_Stainless_Steel_Milk_Frother_2_Cup",
+    "Chefmate_8_Frypan",
+    "Embark_Lunch_Cooler_Blue",
+    "Focus_8643_Lime_Squeezer_10x35x188_Enamelled_Aluminum_Light",
+    "Lalaloopsy_Peanut_Big_Top_Tricycle",
+    "MINI_EXCAVATOR",
+    "MINI_FIRE_ENGINE",
+    "Nintendo_2DS_Crimson_Red",
+    "OXO_Soft_Works_Can_Opener_SnapLock"
+  ]
+}

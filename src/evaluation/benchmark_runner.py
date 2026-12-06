@@ -420,6 +420,7 @@ class ProtocolConfig:
     color_penalty_weight: float = 0.12
     use_vis_transform_for_metrics: bool = False
     include_input_view_metrics: bool = False
+    single_gamma: bool = False
 
 
 DEFAULT_PROTOCOL = ProtocolConfig()
@@ -680,6 +681,7 @@ def render_novel_view_same_bg(
     white_bg: bool = True,
     already_normalized: bool = False,
     trust_already_normalized: bool = False,
+    single_gamma: bool = False,
 ) -> np.ndarray | None:
     try:
         _ensure_pyopengl_compat()
@@ -724,6 +726,13 @@ def render_novel_view_same_bg(
             uv_coords is not None and tex_map is not None and len(uv_coords) == len(verts)
         )
 
+        # EVAL-36: pyrender's mesh.frag already applies pow(color, 1/2.2) at the
+        # end of every fragment (site-packages/pyrender/shaders/mesh.frag:446), so
+        # calling _srgb_encode_u8 on top of that frame is a *second* transfer
+        # function. The legacy default keeps that double encode so the frozen
+        # v1.0 numbers are bit-reproducible; single_gamma=True removes it on the
+        # vertex-colour path (the native-UV path measured against real photos
+        # needs the encode and is left alone).
         vc_lin = None
         if (
             not use_native_uv
@@ -794,9 +803,13 @@ def render_novel_view_same_bg(
             color[depth == 0] = 255
         color = np.array(Image.fromarray(color).resize((resolution, resolution), Image.LANCZOS))
         if use_native_uv:
+            # The native-UV path lands ~gamma 2.2 too dark without this encode
+            # (measured against real input photos), so it always runs.
             color = _srgb_encode_u8(color)
-        else:
-            # Also apply sRGB encoding for vertex-color path to match transfer function
+        elif not single_gamma:
+            # Legacy default: vertex colours were already push-pulled through
+            # vc_srgb**2.2 and pyrender's 1/2.2, so this is a second encode.
+            # Kept byte-identical for the v1.0 benchmark freeze (EVAL-36).
             color = _srgb_encode_u8(color)
         return color
     except Exception as e:
@@ -811,6 +824,7 @@ def render_gso_mesh_view(
     distance: float = 2.45,
     resolution: int = 256,
     return_rgba: bool = False,
+    single_gamma: bool = False,
 ) -> np.ndarray | None:
     """Render a GSO ground-truth mesh preserving its native 4096x4096 UV texture map."""
     try:
@@ -865,6 +879,7 @@ def render_gso_mesh_view(
                 resolution=resolution,
                 white_bg=True,
                 already_normalized=True,
+                single_gamma=single_gamma,
             )
             if rgb is None or not return_rgba:
                 return rgb
@@ -1179,6 +1194,7 @@ class BenchmarkRunner:
                             resolution=512,
                             white_bg=True,
                             already_normalized=(aligned_for_render is not None),
+                            single_gamma=self.protocol.single_gamma,
                         )
                         gt_render_hi = None
                         if sample.gt_mesh_path and sample.gt_mesh_path.exists():
@@ -1232,6 +1248,7 @@ class BenchmarkRunner:
                                 resolution=512,
                                 white_bg=True,
                                 already_normalized=(aligned_for_render is not None),
+                                single_gamma=self.protocol.single_gamma,
                             )
                             gt_in_hi = self._render_gt_novel(
                                 sample.gt_mesh_path,
