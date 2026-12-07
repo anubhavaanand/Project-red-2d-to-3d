@@ -78,8 +78,22 @@ def add_common_runner_args(parser: argparse.ArgumentParser, default_output: str)
     )
 
 
+def _ensure_torch_legacy_utils() -> None:
+    """Bind ``torch._utils`` when PyTorch 2.11+ omits it from lazy ``__getattr__`` lookups."""
+    import importlib
+
+    try:
+        import torch
+
+        if not hasattr(torch, "_utils"):
+            torch._utils = importlib.import_module("torch._utils")
+    except Exception:
+        pass
+
+
 def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace) -> Path:
     """Prepare manifest data, execute ``BenchmarkRunner`` for one engine, and validate output."""
+    _ensure_torch_legacy_utils()
     from ..data.gso_ingest import ensure_gso_assets
     from ..data.manifests import manifest_object_ids
     from ..evaluation.benchmark_runner import BenchmarkRunner, ProtocolConfig
