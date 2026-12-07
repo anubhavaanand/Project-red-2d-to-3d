@@ -98,6 +98,27 @@ class TestOutputHelpersAndExtractors:
         assert textured.vertex_colors.shape == (3, 3)
         assert np.allclose(textured.vertex_colors.max(), 1.0)
 
+        # Unwrap (verts, faces) raw tuple cleanly when emitted inside a list
+        from_pair = mesh3d_from_trimesh(
+            [(dummy.vertices, dummy.faces)], engine="TripoSG", include_appearance=False
+        )
+        assert from_pair.vertices.shape == (3, 3) and from_pair.faces.shape == (1, 3)
+
+    def test_triposg_predict_prefers_meshes_over_samples_tuple_list(self):
+        verts = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
+        faces = np.array([[0, 1, 2]], dtype=np.int64)
+        trimesh_like = SimpleNamespace(vertices=verts, faces=faces, visual=None)
+        fake_pipe_out = SimpleNamespace(samples=[(verts, faces)], meshes=[trimesh_like])
+        torch_stub = _torch_stub()
+        torch_stub.Generator = lambda device=None: SimpleNamespace(manual_seed=lambda s: s)
+        with patch.dict(sys.modules, {"torch": torch_stub}):
+            mod = importlib.import_module("src.engines.triposg_engine")
+            eng = mod.TripoSGEngine(device="cpu")
+            eng._pipe = lambda **kw: fake_pipe_out
+            res = eng.predict(Image.new("RGBA", (8, 8), (255, 255, 255, 255)))
+            assert res.mesh.vertices.shape == (3, 3)
+            assert res.mesh.vertex_colors is None
+
     def test_extract_instantmesh_payload_tuple_and_mesh(self):
         with patch.dict(sys.modules, {"torch": _torch_stub()}):
             mod = importlib.import_module("src.engines.instantmesh_engine")

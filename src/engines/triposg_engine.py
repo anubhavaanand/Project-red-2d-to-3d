@@ -83,7 +83,7 @@ class TripoSGEngine(AbstractEngine):
         payload = next(
             (
                 v
-                for attr in ("samples", "meshes", "mesh")
+                for attr in ("meshes", "mesh", "samples")
                 if (v := getattr(output, attr, None)) is not None
             ),
             output,

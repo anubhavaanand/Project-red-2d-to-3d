@@ -42,8 +42,12 @@ def mesh3d_from_trimesh(
 ) -> Mesh3D:
     """Convert an upstream Trimesh or sequence payload into a validated Mesh3D."""
     mesh_obj = extract_mesh_object(mesh_out, engine=engine)
-    verts = np.ascontiguousarray(np.asarray(mesh_obj.vertices, dtype=np.float32))
-    faces = np.ascontiguousarray(np.asarray(mesh_obj.faces, dtype=np.int64))
+    if isinstance(mesh_obj, tuple) and len(mesh_obj) == 2 and not hasattr(mesh_obj, "vertices"):
+        verts = np.ascontiguousarray(np.asarray(mesh_obj[0], dtype=np.float32))
+        faces = np.ascontiguousarray(np.asarray(mesh_obj[1], dtype=np.int64))
+    else:
+        verts = np.ascontiguousarray(np.asarray(mesh_obj.vertices, dtype=np.float32))
+        faces = np.ascontiguousarray(np.asarray(mesh_obj.faces, dtype=np.int64))
 
     vertex_colors = None
     uv_coords = None
