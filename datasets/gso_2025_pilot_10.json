@@ -1,0 +1,38 @@
+{
+  "dataset": "Google Scanned Objects (GSO) — 2025 Architecture Stage-2 Pilot (10 Objects)",
+  "source": "huggingface.co/datasets/suvadityamuk/google-scanned-objects-raw",
+  "version": "2.1-2025-pilot",
+  "parent_manifest": "datasets/gso_eval_v2_clean.json",
+  "count": 10,
+  "selection_criteria": "Stratified 10-object Stage-2 pilot drawn exclusively from GSO v2.1 across all four stress regimes (4 core_clean, 2 stress_concave_thin, 2 stress_specular_metallic, 2 stress_white_albedo), including v2.1 visual replacements (MINI_FIRE_ENGINE, Aroma_Stainless_Steel_Milk_Frother_2_Cup) and canonical anchors. Zero 100-object compute is launched until 10/10 pilot runs clear T4 VRAM, sm_75 kernel compatibility, and visual inspection.",
+  "regime_counts": {
+    "core_clean": 4,
+    "stress_concave_thin": 2,
+    "stress_specular_metallic": 2,
+    "stress_white_albedo": 2
+  },
+  "regimes": {
+    "Dino_3": "core_clean",
+    "ASICS_GELLinksmaster_WhiteCoffeeSand": "core_clean",
+    "MINI_FIRE_ENGINE": "core_clean",
+    "Guardians_of_the_Galaxy_Galactic_Battlers_Rocket_Raccoon_Figure": "core_clean",
+    "Down_To_Earth_Orchid_Pot_Ceramic_Red": "stress_concave_thin",
+    "HELICOPTER": "stress_concave_thin",
+    "Black_and_Decker_TR3500SD_2Slice_Toaster": "stress_specular_metallic",
+    "Aroma_Stainless_Steel_Milk_Frother_2_Cup": "stress_specular_metallic",
+    "Threshold_Porcelain_Teapot_White": "stress_white_albedo",
+    "Razer_Taipan_White_Ambidextrous_Gaming_Mouse": "stress_white_albedo"
+  },
+  "object_ids": [
+    "Dino_3",
+    "ASICS_GELLinksmaster_WhiteCoffeeSand",
+    "MINI_FIRE_ENGINE",
+    "Guardians_of_the_Galaxy_Galactic_Battlers_Rocket_Raccoon_Figure",
+    "Down_To_Earth_Orchid_Pot_Ceramic_Red",
+    "HELICOPTER",
+    "Black_and_Decker_TR3500SD_2Slice_Toaster",
+    "Aroma_Stainless_Steel_Milk_Frother_2_Cup",
+    "Threshold_Porcelain_Teapot_White",
+    "Razer_Taipan_White_Ambidextrous_Gaming_Mouse"
+  ]
+}

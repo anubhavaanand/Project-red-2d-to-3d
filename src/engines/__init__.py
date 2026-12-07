@@ -15,6 +15,9 @@ __all__ = [
     "TrellisEngine",
     "Spar3dEngine",
     "SF3DEngine",
+    "TripoSGEngine",
+    "Hunyuan3D2Engine",
+    "InstantMeshEngine",
 ]
 
 # ENG-44: name -> (module, attribute). Resolved classes are cached so repeated
@@ -25,6 +28,9 @@ _LAZY: dict[str, tuple] = {
     "TrellisEngine": ("trellis_engine", "TrellisEngine"),
     "Spar3dEngine": ("spar3d_engine", "Spar3dEngine"),
     "SF3DEngine": ("sf3d_engine", "SF3DEngine"),
+    "TripoSGEngine": ("triposg_engine", "TripoSGEngine"),
+    "Hunyuan3D2Engine": ("hunyuan3d2_engine", "Hunyuan3D2Engine"),
+    "InstantMeshEngine": ("instantmesh_engine", "InstantMeshEngine"),
 }
 
 _cache: dict[str, Any] = {}

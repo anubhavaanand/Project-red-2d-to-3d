@@ -421,6 +421,7 @@ class ProtocolConfig:
     use_vis_transform_for_metrics: bool = False
     include_input_view_metrics: bool = False
     single_gamma: bool = False
+    geometry_only: bool = False
 
 
 DEFAULT_PROTOCOL = ProtocolConfig()
@@ -1227,7 +1228,11 @@ class BenchmarkRunner:
                             else None
                         )
 
-                        if pred_render is not None and gt_render is not None:
+                        if (
+                            not self.protocol.geometry_only
+                            and pred_render is not None
+                            and gt_render is not None
+                        ):
                             row["psnr"] = compute_psnr(pred_render, gt_render)
                             row["lpips"] = compute_lpips(pred_render, gt_render)
                             row["ssim"] = compute_ssim(pred_render, gt_render)
@@ -1237,7 +1242,8 @@ class BenchmarkRunner:
                             row["ssim"] = np.nan
 
                         if (
-                            self.protocol.include_input_view_metrics
+                            not self.protocol.geometry_only
+                            and self.protocol.include_input_view_metrics
                             and sample.gt_mesh_path
                             and sample.gt_mesh_path.exists()
                         ):

@@ -71,6 +71,11 @@ def add_common_runner_args(parser: argparse.ArgumentParser, default_output: str)
         default="rembg",
         help="Foreground matting backend (default: rembg; transparent_background matches SPAR3D run.py).",
     )
+    parser.add_argument(
+        "--geometry-only",
+        action="store_true",
+        help="Evaluate shape geometry only (leave perceptual 2D metrics NaN; Stage-2 geometry track).",
+    )
 
 
 def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace) -> Path:
@@ -103,10 +108,16 @@ def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace)
     out_dir.mkdir(parents=True, exist_ok=True)
     results_json = out_dir / f"{engine_name.lower()}_results.json"
 
+    engine_info = engine.get_engine_info() if hasattr(engine, "get_engine_info") else {}
+    is_geom_only = bool(getattr(args, "geometry_only", False)) or (
+        engine_info.get("track") == "geometry_only"
+    )
+
     protocol = ProtocolConfig(
         use_vis_transform_for_metrics=bool(args.use_vis_transform_for_metrics),
         include_input_view_metrics=bool(args.include_input_view_metrics),
         single_gamma=bool(getattr(args, "single_gamma", False)),
+        geometry_only=is_geom_only,
     )
 
     runner = BenchmarkRunner(
@@ -138,6 +149,8 @@ def run_detached_engine(engine: Any, engine_name: str, args: argparse.Namespace)
             cmd.extend(["--manifest", str(manifest_path)])
         else:
             cmd.append("--partial")
+        if is_geom_only:
+            cmd.append("--geometry-only")
         proc = subprocess.run(cmd, capture_output=True, text=True)
         print(proc.stdout.strip())
         if proc.returncode != 0:

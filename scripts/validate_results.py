@@ -54,6 +54,7 @@ def validate(
     expect_complete: bool = True,
     engines: set[str] | list[str] | tuple[str, ...] | None = None,
     expected_per_engine: int | None = None,
+    geometry_only: bool = False,
 ) -> list[str]:
     """Return a list of contract violations (empty means valid)."""
     problems: list[str] = []
@@ -87,10 +88,18 @@ def validate(
             if count != per_engine:
                 problems.append(f"engine {engine} has {count} rows, expected {per_engine}")
 
-        for col in KEY_METRICS:
+        key_cols = ["chamfer_distance", "f_score_0.1", "f_score_0.2"]
+        if not geometry_only:
+            key_cols.append("psnr")
+        for col in key_cols:
             n_nan = int(df[col].isna().sum())
             if n_nan:
                 problems.append(f"{n_nan} NaN value(s) in {col}")
+
+        if geometry_only:
+            for col in ("psnr", "lpips"):
+                if df[col].notna().any():
+                    problems.append(f"geometry-only run must not report non-NaN {col}")
 
     dupes = df.duplicated(subset=["engine", "sample_id"]).sum()
     if dupes:
@@ -126,6 +135,11 @@ def main(argv=None) -> int:
         default=None,
         help="dataset manifest JSON whose count overrides expected rows per engine",
     )
+    parser.add_argument(
+        "--geometry-only",
+        action="store_true",
+        help="validate geometry-only track (psnr/lpips expected NaN)",
+    )
     args = parser.parse_args(argv)
 
     path = Path(args.csv)
@@ -140,6 +154,7 @@ def main(argv=None) -> int:
         expect_complete=not args.partial,
         engines=args.engines,
         expected_per_engine=expected_per_engine,
+        geometry_only=bool(args.geometry_only),
     )
 
     if problems:
