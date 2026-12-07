@@ -23,7 +23,7 @@ class TripoSGEngine(AbstractEngine):
         self,
         device: str = "cuda",
         repo_dir: str | Path | None = None,
-        model_id: str = "VAST-AI-Research/TripoSG",
+        model_id: str = "VAST-AI/TripoSG",
         num_inference_steps: int = 50,
         guidance_scale: float = 7.0,
         faces: int = -1,
@@ -59,7 +59,7 @@ class TripoSGEngine(AbstractEngine):
         dtype = torch.float16 if self.dev.type == "cuda" else torch.float32
         local_dir = snapshot_download(repo_id=self.model_id)
         pipe = TripoSGPipeline.from_pretrained(local_dir)
-        self._pipe = pipe.to(device=self.dev, dtype=dtype)
+        self._pipe = pipe.to(self.dev, dtype)
 
     @torch.no_grad()
     def predict(self, image: Image.Image) -> ReconstructionResult:
@@ -80,9 +80,14 @@ class TripoSGEngine(AbstractEngine):
             kwargs["faces"] = self.faces
 
         output = self._pipe(**kwargs)
-        payload = getattr(output, "meshes", None)
-        if payload is None:
-            payload = output
+        payload = next(
+            (
+                v
+                for attr in ("samples", "meshes", "mesh")
+                if (v := getattr(output, attr, None)) is not None
+            ),
+            output,
+        )
         mesh = mesh3d_from_trimesh(payload, engine="TripoSG", include_appearance=False)
         elapsed = time.perf_counter() - t0
         return ReconstructionResult(

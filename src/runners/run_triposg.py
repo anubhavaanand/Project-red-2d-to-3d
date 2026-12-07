@@ -21,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.set_defaults(manifest=_DEFAULT_PILOT_MANIFEST)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--repo-dir", type=Path, default=None)
-    parser.add_argument("--model-id", default="VAST-AI-Research/TripoSG")
+    parser.add_argument("--model-id", default="VAST-AI/TripoSG")
     parser.add_argument("--num-inference-steps", type=int, default=50)
     parser.add_argument("--guidance-scale", type=float, default=7.0)
     parser.add_argument("--faces", type=int, default=-1)
