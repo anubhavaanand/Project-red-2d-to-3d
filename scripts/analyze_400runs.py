@@ -23,9 +23,8 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-
 from _batch_layout import resolve_batch_engines
+from PIL import Image
 
 REPO = Path("/home/anubhavanand/Desktop/reasearch papers/image-to-3d-benchmark")
 KAGGLE_RUNS = Path("/home/anubhavanand/Desktop/reasearch papers/kaggle_runs")
@@ -150,7 +149,7 @@ def analyze_run(batch_dir, engine_dir_name, engine_display_name, result_row):
                 import ast
 
                 metadata = ast.literal_eval(metadata)
-            except:
+            except (ValueError, SyntaxError):
                 pass
         if isinstance(metadata, dict):
             analysis["has_vertex_colors"] = metadata.get("has_vertex_colors")

@@ -39,7 +39,6 @@ TRIAGE_RULES = {
         "reason": "Real testing/CI infrastructure gap that should be addressed",
         "priority": "high",
     },
-
     # =========================================================================
     # NOTEBOOK ISSUES (NB-01 to NB-12)
     # =========================================================================
@@ -93,7 +92,6 @@ TRIAGE_RULES = {
         "decision": "GENUINE",
         "reason": "Kernel markdown describes wrong engines — confirmed",
     },
-
     # =========================================================================
     # DOCUMENTATION ISSUES (DOC-01 to DOC-15)
     # =========================================================================
@@ -157,7 +155,6 @@ TRIAGE_RULES = {
         "decision": "GENUINE",
         "reason": "README install order can produce broken environment — confirmed",
     },
-
     # =========================================================================
     # PACKAGING ISSUES (PKG-01 to PKG-15)
     # =========================================================================
@@ -221,124 +218,299 @@ TRIAGE_RULES = {
         "decision": "GENUINE",
         "reason": "No lockfile — confirmed",
     },
-
     # =========================================================================
     # TOOL/SCRIPT ISSUES (TOOL-01 to TOOL-20)
     # =========================================================================
-    "TOOL-01": {"decision": "GENUINE", "reason": "Figure script resolves repo root incorrectly — confirmed"},
-    "TOOL-02": {"decision": "GENUINE", "reason": "Run directories in figure script don't match docs — confirmed"},
-    "TOOL-03": {"decision": "GENUINE", "reason": "Font paths non-standard with no fallback — confirmed"},
-    "TOOL-04": {"decision": "GENUINE", "reason": "Hardcoded engine columns can raise KeyError — confirmed"},
+    "TOOL-01": {
+        "decision": "GENUINE",
+        "reason": "Figure script resolves repo root incorrectly — confirmed",
+    },
+    "TOOL-02": {
+        "decision": "GENUINE",
+        "reason": "Run directories in figure script don't match docs — confirmed",
+    },
+    "TOOL-03": {
+        "decision": "GENUINE",
+        "reason": "Font paths non-standard with no fallback — confirmed",
+    },
+    "TOOL-04": {
+        "decision": "GENUINE",
+        "reason": "Hardcoded engine columns can raise KeyError — confirmed",
+    },
     "TOOL-05": {"decision": "GENUINE", "reason": "idxmin on all-NaN data — confirmed edge case"},
-    "TOOL-06": {"decision": "GENUINE", "reason": "merge_batches.py promises Pareto figure it never writes — confirmed"},
-    "TOOL-07": {"decision": "GENUINE", "reason": "merge_batches.py writes into run directory — confirmed"},
-    "TOOL-08": {"decision": "GENUINE", "reason": "json.load(open(...)) without context manager — confirmed"},
+    "TOOL-06": {
+        "decision": "GENUINE",
+        "reason": "merge_batches.py promises Pareto figure it never writes — confirmed",
+    },
+    "TOOL-07": {
+        "decision": "GENUINE",
+        "reason": "merge_batches.py writes into run directory — confirmed",
+    },
+    "TOOL-08": {
+        "decision": "GENUINE",
+        "reason": "json.load(open(...)) without context manager — confirmed",
+    },
     "TOOL-09": {"decision": "GENUINE", "reason": "De-duplication is order-dependent — confirmed"},
     "TOOL-10": {"decision": "GENUINE", "reason": "Merge includes rows with NaN CD — confirmed"},
     "TOOL-11": {"decision": "GENUINE", "reason": "Duplicate index in figure lookup — confirmed"},
-    "TOOL-12": {"decision": "GENUINE", "reason": "Image.fromarray(np.asarray(img)) may fail — confirmed edge case"},
+    "TOOL-12": {
+        "decision": "GENUINE",
+        "reason": "Image.fromarray(np.asarray(img)) may fail — confirmed edge case",
+    },
     "TOOL-13": {"decision": "GENUINE", "reason": "No CLI arguments — confirmed"},
-    "TOOL-14": {"decision": "GENUINE", "reason": "Figure outputs go to gitignored directory — confirmed"},
+    "TOOL-14": {
+        "decision": "GENUINE",
+        "reason": "Figure outputs go to gitignored directory — confirmed",
+    },
     "TOOL-15": {"decision": "GENUINE", "reason": "select_1000.py trusts report schema — confirmed"},
-    "TOOL-16": {"decision": "GENUINE", "reason": "Forced list silently truncated — confirmed edge case"},
+    "TOOL-16": {
+        "decision": "GENUINE",
+        "reason": "Forced list silently truncated — confirmed edge case",
+    },
     "TOOL-17": {"decision": "GENUINE", "reason": "valid_ids_from_report assumes dict — confirmed"},
     "TOOL-18": {"decision": "GENUINE", "reason": "No lint/format/type configuration — confirmed"},
-    "TOOL-19": {"decision": "GENUINE", "reason": "No CI workflow — confirmed (we're adding one now)"},
-    "TOOL-20": {"decision": "GENUINE", "reason": "Inconsistent shebangs/executable bits — confirmed"},
-
+    "TOOL-19": {
+        "decision": "GENUINE",
+        "reason": "No CI workflow — confirmed (we're adding one now)",
+    },
+    "TOOL-20": {
+        "decision": "GENUINE",
+        "reason": "Inconsistent shebangs/executable bits — confirmed",
+    },
     # =========================================================================
     # EXPORT ISSUES (EXP-01 to EXP-14)
     # =========================================================================
-    "EXP-01": {"decision": "GENUINE", "reason": "GLB exporter drops UVs and textures — confirmed, high severity"},
-    "EXP-02": {"decision": "GENUINE", "reason": "GLB export merges vertices by default — confirmed"},
-    "EXP-03": {"decision": "GENUINE", "reason": "GLB export doesn't create parent directory — confirmed"},
-    "EXP-04": {"decision": "GENUINE", "reason": "No finite/NaN validation before export — confirmed"},
-    "EXP-05": {"decision": "GENUINE", "reason": "Float vertex colors passed to trimesh — confirmed"},
-    "EXP-06": {"decision": "GENUINE", "reason": "PLY export assumes one SH convention for all engines — confirmed"},
-    "EXP-07": {"decision": "NEEDS_REPRO", "reason": "Scale convention undocumented — needs verification"},
+    "EXP-01": {
+        "decision": "GENUINE",
+        "reason": "GLB exporter drops UVs and textures — confirmed, high severity",
+    },
+    "EXP-02": {
+        "decision": "GENUINE",
+        "reason": "GLB export merges vertices by default — confirmed",
+    },
+    "EXP-03": {
+        "decision": "GENUINE",
+        "reason": "GLB export doesn't create parent directory — confirmed",
+    },
+    "EXP-04": {
+        "decision": "GENUINE",
+        "reason": "No finite/NaN validation before export — confirmed",
+    },
+    "EXP-05": {
+        "decision": "GENUINE",
+        "reason": "Float vertex colors passed to trimesh — confirmed",
+    },
+    "EXP-06": {
+        "decision": "GENUINE",
+        "reason": "PLY export assumes one SH convention for all engines — confirmed",
+    },
+    "EXP-07": {
+        "decision": "NEEDS_REPRO",
+        "reason": "Scale convention undocumented — needs verification",
+    },
     "EXP-08": {"decision": "GENUINE", "reason": "Rotation quaternions not normalised — confirmed"},
-    "EXP-09": {"decision": "GENUINE", "reason": "PLY lacks higher-order SH — confirmed, by design (degree 0 only)"},
-    "EXP-10": {"decision": "GENUINE", "reason": "ASCII PLY writer slow for large clouds — confirmed"},
+    "EXP-09": {
+        "decision": "GENUINE",
+        "reason": "PLY lacks higher-order SH — confirmed, by design (degree 0 only)",
+    },
+    "EXP-10": {
+        "decision": "GENUINE",
+        "reason": "ASCII PLY writer slow for large clouds — confirmed",
+    },
     "EXP-11": {"decision": "GENUINE", "reason": "PLY arrays not length-checked — confirmed"},
     "EXP-12": {"decision": "GENUINE", "reason": "PLY writes zero normals — confirmed"},
-    "EXP-13": {"decision": "GENUINE", "reason": "Config allows obj but no OBJ exporter — confirmed"},
+    "EXP-13": {
+        "decision": "GENUINE",
+        "reason": "Config allows obj but no OBJ exporter — confirmed",
+    },
     "EXP-14": {"decision": "GENUINE", "reason": "No export round-trip tests — confirmed"},
-
     # =========================================================================
     # DATA ISSUES (DATA-01 to DATA-13)
     # =========================================================================
-    "DATA-01": {"decision": "GENUINE", "reason": "Handpicked loader semantics differ across call sites — confirmed"},
+    "DATA-01": {
+        "decision": "GENUINE",
+        "reason": "Handpicked loader semantics differ across call sites — confirmed",
+    },
     "DATA-02": {"decision": "GENUINE", "reason": "Dataset manifest key mismatch — confirmed"},
-    "DATA-03": {"decision": "GENUINE", "reason": "Preview manifest tracked like run manifest — confirmed"},
-    "DATA-04": {"decision": "GENUINE", "reason": "Mesh manifest paths relative to missing run directory — confirmed"},
-    "DATA-05": {"decision": "GENUINE", "reason": "metadata column is Python repr, not JSON — confirmed"},
-    "DATA-06": {"decision": "GENUINE", "reason": "Results README column list doesn't match CSV — confirmed"},
+    "DATA-03": {
+        "decision": "GENUINE",
+        "reason": "Preview manifest tracked like run manifest — confirmed",
+    },
+    "DATA-04": {
+        "decision": "GENUINE",
+        "reason": "Mesh manifest paths relative to missing run directory — confirmed",
+    },
+    "DATA-05": {
+        "decision": "GENUINE",
+        "reason": "metadata column is Python repr, not JSON — confirmed",
+    },
+    "DATA-06": {
+        "decision": "GENUINE",
+        "reason": "Results README column list doesn't match CSV — confirmed",
+    },
     "DATA-07": {"decision": "GENUINE", "reason": "gso_eval_v1.json not used by loader — confirmed"},
     "DATA-08": {"decision": "GENUINE", "reason": "Catalog verification date hardcoded — confirmed"},
-    "DATA-09": {"decision": "GENUINE", "reason": "Mesh manifest has no run/commit column — confirmed"},
-    "DATA-10": {"decision": "GENUINE", "reason": "No schema/contract test for result CSVs — confirmed (we're adding one)"},
-    "DATA-11": {"decision": "GENUINE", "reason": "handpicked.txt rationale is free-text only — confirmed"},
-    "DATA-12": {"decision": "GENUINE", "reason": "No checksum/verification script for gso_catalog.txt — confirmed"},
-    "DATA-13": {"decision": "GENUINE", "reason": "mesh_manifest.csv hashes cover files not in git — confirmed"},
-
+    "DATA-09": {
+        "decision": "GENUINE",
+        "reason": "Mesh manifest has no run/commit column — confirmed",
+    },
+    "DATA-10": {
+        "decision": "GENUINE",
+        "reason": "No schema/contract test for result CSVs — confirmed (we're adding one)",
+    },
+    "DATA-11": {
+        "decision": "GENUINE",
+        "reason": "handpicked.txt rationale is free-text only — confirmed",
+    },
+    "DATA-12": {
+        "decision": "GENUINE",
+        "reason": "No checksum/verification script for gso_catalog.txt — confirmed",
+    },
+    "DATA-13": {
+        "decision": "GENUINE",
+        "reason": "mesh_manifest.csv hashes cover files not in git — confirmed",
+    },
     # =========================================================================
     # EVALUATION ISSUES (EVAL-01 to EVAL-40)
     # =========================================================================
     "EVAL-01": {"decision": "GENUINE", "reason": "Real evaluation methodology issue"},
-    "EVAL-15": {"decision": "GENUINE", "reason": "Per-render OffscreenRenderer leak — confirmed, performance issue"},
-    "EVAL-16": {"decision": "GENUINE", "reason": "GT texture not attached to trimesh visual — confirmed, high severity"},
-    "EVAL-17": {"decision": "GENUINE", "reason": "GT mesh reloaded for every engine — confirmed, performance"},
-    "EVAL-18": {"decision": "GENUINE", "reason": "VRAM metric underestimates real usage — confirmed"},
+    "EVAL-15": {
+        "decision": "GENUINE",
+        "reason": "Per-render OffscreenRenderer leak — confirmed, performance issue",
+    },
+    "EVAL-16": {
+        "decision": "GENUINE",
+        "reason": "GT texture not attached to trimesh visual — confirmed, high severity",
+    },
+    "EVAL-17": {
+        "decision": "GENUINE",
+        "reason": "GT mesh reloaded for every engine — confirmed, performance",
+    },
+    "EVAL-18": {
+        "decision": "GENUINE",
+        "reason": "VRAM metric underestimates real usage — confirmed",
+    },
     "EVAL-19": {"decision": "GENUINE", "reason": "Latency excludes preprocessing — confirmed"},
-    "EVAL-20": {"decision": "GENUINE", "reason": "PSNR/LPIPS size mismatch unguarded — confirmed edge case"},
-    "EVAL-21": {"decision": "GENUINE", "reason": "Stale qualitative artefacts not refreshed — confirmed"},
+    "EVAL-20": {
+        "decision": "GENUINE",
+        "reason": "PSNR/LPIPS size mismatch unguarded — confirmed edge case",
+    },
+    "EVAL-21": {
+        "decision": "GENUINE",
+        "reason": "Stale qualitative artefacts not refreshed — confirmed",
+    },
     "EVAL-22": {"decision": "GENUINE", "reason": "Mesh export can use unaligned mesh — confirmed"},
     "EVAL-23": {"decision": "GENUINE", "reason": "Failed rows never cached on resume — confirmed"},
-    "EVAL-24": {"decision": "GENUINE", "reason": "Per-sample broad except hides traceback — confirmed"},
+    "EVAL-24": {
+        "decision": "GENUINE",
+        "reason": "Per-sample broad except hides traceback — confirmed",
+    },
     "EVAL-25": {"decision": "GENUINE", "reason": "save_results swallows errors — confirmed"},
     "EVAL-26": {"decision": "GENUINE", "reason": "Summary includes error rows — confirmed"},
-    "EVAL-27": {"decision": "GENUINE", "reason": "Library code installs global signal handlers — confirmed"},
+    "EVAL-27": {
+        "decision": "GENUINE",
+        "reason": "Library code installs global signal handlers — confirmed",
+    },
     "EVAL-28": {"decision": "GENUINE", "reason": "No result schema validation — confirmed"},
     "EVAL-29": {"decision": "GENUINE", "reason": "Duplicate Chamfer wrapper — confirmed"},
     "EVAL-30": {"decision": "GENUINE", "reason": "F-score tree naming confusing — confirmed"},
-    "EVAL-31": {"decision": "GENUINE", "reason": "No metric unit tests — confirmed (we're adding them)"},
+    "EVAL-31": {
+        "decision": "GENUINE",
+        "reason": "No metric unit tests — confirmed (we're adding them)",
+    },
     "EVAL-32": {"decision": "GENUINE", "reason": "gt_novel_Views not snake_case — confirmed"},
     "EVAL-33": {"decision": "GENUINE", "reason": "Legacy alias render_novel_view — confirmed"},
-    "EVAL-34": {"decision": "GENUINE", "reason": "sRGB encoding only on native-UV path — confirmed, high severity"},
-    "EVAL-35": {"decision": "GENUINE", "reason": "OpenGL compatibility patch runs at import — confirmed"},
-    "EVAL-36": {"decision": "GENUINE", "reason": "Missing dataset path returns empty list then generic error — confirmed"},
+    "EVAL-34": {
+        "decision": "GENUINE",
+        "reason": "sRGB encoding only on native-UV path — confirmed, high severity",
+    },
+    "EVAL-35": {
+        "decision": "GENUINE",
+        "reason": "OpenGL compatibility patch runs at import — confirmed",
+    },
+    "EVAL-36": {
+        "decision": "GENUINE",
+        "reason": "Missing dataset path returns empty list then generic error — confirmed",
+    },
     "EVAL-37": {"decision": "GENUINE", "reason": "GT colour length not validated — confirmed"},
     "EVAL-38": {"decision": "GENUINE", "reason": "Upright threshold is a magic number — confirmed"},
-    "EVAL-39": {"decision": "GENUINE", "reason": "Colour penalty weight is a magic number — confirmed"},
-    "EVAL-40": {"decision": "GENUINE", "reason": "Alignment parameters not exposed on runner — confirmed"},
-
+    "EVAL-39": {
+        "decision": "GENUINE",
+        "reason": "Colour penalty weight is a magic number — confirmed",
+    },
+    "EVAL-40": {
+        "decision": "GENUINE",
+        "reason": "Alignment parameters not exposed on runner — confirmed",
+    },
     # =========================================================================
     # SECURITY ISSUES (SEC-01 to SEC-24)
     # =========================================================================
-    "SEC-01": {"decision": "GENUINE", "reason": "Unauthenticated public Gradio tunnel — critical, confirmed"},
+    "SEC-01": {
+        "decision": "GENUINE",
+        "reason": "Unauthenticated public Gradio tunnel — critical, confirmed",
+    },
     "SEC-02": {"decision": "GENUINE", "reason": "Full traceback returned to UI — confirmed"},
-    "SEC-03": {"decision": "GENUINE", "reason": "API has no auth, rate limit or size cap — confirmed"},
+    "SEC-03": {
+        "decision": "GENUINE",
+        "reason": "API has no auth, rate limit or size cap — confirmed",
+    },
     "SEC-04": {"decision": "GENUINE", "reason": "Decompression-bomb / oversized image — confirmed"},
     "SEC-05": {"decision": "GENUINE", "reason": "API returns raw exception strings — confirmed"},
     "SEC-06": {"decision": "GENUINE", "reason": "API temp files never deleted — confirmed"},
-    "SEC-07": {"decision": "GENUINE", "reason": "trust_remote_code=True executes arbitrary model code — critical, confirmed"},
-    "SEC-08": {"decision": "GENUINE", "reason": "Kaggle kernels clone and execute moving main — confirmed"},
-    "SEC-09": {"decision": "NEEDS_REPRO", "reason": "Pickle-based checkpoint loading — needs verification of actual risk"},
-    "SEC-10": {"decision": "GENUINE", "reason": "Silent fallback to third-party SPAR3D mirror — confirmed, high severity"},
+    "SEC-07": {
+        "decision": "GENUINE",
+        "reason": "trust_remote_code=True executes arbitrary model code — critical, confirmed",
+    },
+    "SEC-08": {
+        "decision": "GENUINE",
+        "reason": "Kaggle kernels clone and execute moving main — confirmed",
+    },
+    "SEC-09": {
+        "decision": "NEEDS_REPRO",
+        "reason": "Pickle-based checkpoint loading — needs verification of actual risk",
+    },
+    "SEC-10": {
+        "decision": "GENUINE",
+        "reason": "Silent fallback to third-party SPAR3D mirror — confirmed, high severity",
+    },
     "SEC-11": {"decision": "GENUINE", "reason": "Mutable, unpinned HF snapshots — confirmed"},
     "SEC-12": {"decision": "GENUINE", "reason": "Runtime downloads without checksums — confirmed"},
     "SEC-13": {"decision": "GENUINE", "reason": "Unpinned pip install in notebooks — confirmed"},
-    "SEC-14": {"decision": "NEEDS_REPRO", "reason": "HF token written to disk — needs verification"},
+    "SEC-14": {
+        "decision": "NEEDS_REPRO",
+        "reason": "HF token written to disk — needs verification",
+    },
     "SEC-15": {"decision": "GENUINE", "reason": "Global sys.modules monkeypatching — confirmed"},
-    "SEC-16": {"decision": "GENUINE", "reason": "sys.path.insert(0, ...) import hijacking — confirmed"},
-    "SEC-17": {"decision": "GENUINE", "reason": "Env-controlled output path in figure script — confirmed"},
-    "SEC-18": {"decision": "GENUINE", "reason": "Results JSON written outside output directory — confirmed"},
+    "SEC-16": {
+        "decision": "GENUINE",
+        "reason": "sys.path.insert(0, ...) import hijacking — confirmed",
+    },
+    "SEC-17": {
+        "decision": "GENUINE",
+        "reason": "Env-controlled output path in figure script — confirmed",
+    },
+    "SEC-18": {
+        "decision": "GENUINE",
+        "reason": "Results JSON written outside output directory — confirmed",
+    },
     "SEC-19": {"decision": "GENUINE", "reason": "Unbounded log growth / log injection — confirmed"},
-    "SEC-20": {"decision": "GENUINE", "reason": "apt-get install as root in kernel — confirmed, low risk on Kaggle"},
+    "SEC-20": {
+        "decision": "GENUINE",
+        "reason": "apt-get install as root in kernel — confirmed, low risk on Kaggle",
+    },
     "SEC-21": {"decision": "GENUINE", "reason": "Dependencies not pinned or hashed — confirmed"},
-    "SEC-22": {"decision": "GENUINE", "reason": "Gradio upload has no size/format limit — confirmed"},
-    "SEC-23": {"decision": "GENUINE", "reason": "Colab notebook uploads/downloads arbitrary files — confirmed"},
-    "SEC-24": {"decision": "GENUINE", "reason": "os.system('pip install ...') in kernel — confirmed, medium risk"},
+    "SEC-22": {
+        "decision": "GENUINE",
+        "reason": "Gradio upload has no size/format limit — confirmed",
+    },
+    "SEC-23": {
+        "decision": "GENUINE",
+        "reason": "Colab notebook uploads/downloads arbitrary files — confirmed",
+    },
+    "SEC-24": {
+        "decision": "GENUINE",
+        "reason": "os.system('pip install ...') in kernel — confirmed, medium risk",
+    },
 }
 
 
@@ -393,9 +565,22 @@ def fetch_issues() -> list:
     """Fetch all open issues from GitHub."""
     try:
         result = subprocess.run(
-            ["gh", "issue", "list", "--repo", "anubhavaanand/Project-red-2d-to-3d",
-             "--state", "open", "--limit", "300", "--json", "number,title,labels"],
-            capture_output=True, text=True, check=True
+            [
+                "gh",
+                "issue",
+                "list",
+                "--repo",
+                "anubhavaanand/Project-red-2d-to-3d",
+                "--state",
+                "open",
+                "--limit",
+                "300",
+                "--json",
+                "number,title,labels",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
         )
         return json.loads(result.stdout)
     except (subprocess.CalledProcessError, FileNotFoundError, json.JSONDecodeError) as e:
@@ -487,7 +672,9 @@ def generate_report(triaged: list, output_path: Path):
 
 def main():
     parser = argparse.ArgumentParser(description="Triage GitHub issues")
-    parser.add_argument("--dry-run", action="store_true", help="Don't apply labels, just show what would be done")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Don't apply labels, just show what would be done"
+    )
     parser.add_argument("--label", action="store_true", help="Apply labels to GitHub issues")
     args = parser.parse_args()
 
@@ -505,8 +692,15 @@ def main():
         # Generate a report based on the known issue IDs
         known_ids = []
         for prefix, count in [
-            ("CI", 10), ("NB", 12), ("DOC", 15), ("PKG", 15),
-            ("TOOL", 20), ("EXP", 14), ("DATA", 13), ("EVAL", 40), ("SEC", 24)
+            ("CI", 10),
+            ("NB", 12),
+            ("DOC", 15),
+            ("PKG", 15),
+            ("TOOL", 20),
+            ("EXP", 14),
+            ("DATA", 13),
+            ("EVAL", 40),
+            ("SEC", 24),
         ]:
             for i in range(1, count + 1):
                 known_ids.append(f"{prefix}-{i:02d}")
@@ -514,20 +708,22 @@ def main():
         triaged = []
         for issue_id in known_ids:
             rule = TRIAGE_RULES.get(issue_id, {})
-            triaged.append({
-                "id": issue_id,
-                "title": f"{issue_id}: (title not fetched)",
-                "decision": rule.get("decision", "GENUINE"),
-                "reason": rule.get("reason", "Default genuine"),
-                "fix": rule.get("fix", ""),
-                "priority": rule.get("priority", "medium"),
-                "current_labels": [],
-            })
+            triaged.append(
+                {
+                    "id": issue_id,
+                    "title": f"{issue_id}: (title not fetched)",
+                    "decision": rule.get("decision", "GENUINE"),
+                    "reason": rule.get("reason", "Default genuine"),
+                    "fix": rule.get("fix", ""),
+                    "priority": rule.get("priority", "medium"),
+                    "current_labels": [],
+                }
+            )
     else:
         triaged = []
         for issue in issues:
             issue_id = get_issue_id(issue["title"])
-            labels = [l["name"] for l in issue.get("labels", [])]
+            labels = [label_info["name"] for label_info in issue.get("labels", [])]
             result = triage_issue(issue_id, issue["title"], labels)
             result["number"] = issue.get("number")
             triaged.append(result)

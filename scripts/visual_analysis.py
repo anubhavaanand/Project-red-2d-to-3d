@@ -125,7 +125,6 @@ def classify_run(input_img, output_img):
     hist_corr = compute_histogram_correlation(input_img, output_img)
     output_colorfulness = compute_colorfulness(output_img)
     output_shading = compute_shading_gradient(output_img)
-    output_edges = compute_edge_density(output_img)
 
     # Check for degenerate (blank/grey) output
     if output_colorfulness < 2.0 and output_shading < 1.0:
