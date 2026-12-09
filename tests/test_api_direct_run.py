@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 SERVER_PY = Path(__file__).parent.parent / "src" / "api" / "server.py"
 
 
@@ -71,15 +73,11 @@ class TestImportableAsModule:
     def test_module_imports_as_a_package(self):
         """The documented path `uvicorn src.api.server:app` must work.
 
-        Skipped when fastapi is not installed; the import machinery itself is
-        what this guards.
+        Skipped when the optional API dependencies are not installed; the
+        import machinery itself is what this guards.
         """
-        try:
-            import fastapi  # noqa: F401
-        except ImportError:
-            import pytest
-
-            pytest.skip("fastapi not installed")
+        pytest.importorskip("fastapi")
+        pytest.importorskip("torch", reason="API engine imports require the engines extra")
 
         import importlib
 
