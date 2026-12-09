@@ -33,11 +33,11 @@ python3 scripts/bootstrap_cis.py
 
 Use `--check-only` on the manifest builder to validate raw meshes without rewriting the CSV.
 
-## Legacy v35 mesh manifest
+## Legacy v35 Mesh manifest
 
 `mesh_manifest.csv` archives the earlier published `v35` (`09131e61568d98401e71861bc27fdce6637b2f20`) 400-mesh export manifest. It covers an older object catalog and must not be used as the v2.1 provenance source.
 
-Its `path` values are relative to the external Kaggle run root. To resolve a path, download the run tree and join it:
+The `run_root` column names the top-level directory each row belongs to (`batch1_100obj_v35` or `batch2_100obj_v35`), and those raw paths are not in this repository. To resolve a path, download the run tree and join it:
 
 ```python
 run_root = Path("/path/to/kaggle_runs")
