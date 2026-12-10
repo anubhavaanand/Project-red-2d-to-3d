@@ -11,9 +11,8 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
-
 from _batch_layout import resolve_batch_engines
+from PIL import Image, ImageDraw, ImageFont
 
 REPO = Path("/home/anubhavanand/Desktop/reasearch papers")
 KAGGLE_RUNS = REPO / "kaggle_runs"
@@ -98,7 +97,7 @@ def make_contact_sheet_for_engine(
         font_large = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 24)
         font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 12)
         font_tiny = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 10)
-    except:
+    except OSError:
         font_large = ImageFont.load_default()
         font_small = ImageFont.load_default()
         font_tiny = ImageFont.load_default()

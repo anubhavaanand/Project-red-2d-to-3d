@@ -27,38 +27,38 @@ The benchmark measures geometry (Chamfer Distance, F-Score), appearance (PSNR, L
 
 SF3D exists as a first-class engine (`src/engines/sf3d_engine.py`, `EngineType.SF3D`, `SF3DEngine` exported from `src.engines`) and shares TripoSR's paradigm with a different decoder, which is why it is kept for the DMTet-vs-Marching-Cubes ablation. It is deliberately **excluded** from every headline number: the 400 evaluations, the significance tests and the figures are all TripoSR / LGM / SPAR3D / TRELLIS. Installing it needs a CUDA build — see `docs/COMPILE.md` and `pip install -e ".[sf3d]"`.
 
-## Headline results (n = 100)
+## Headline results (n = 100, GSO v2.1)
 
-Measured on a Tesla T4 (15.6 GB) with the protocol below. Best per column in **bold**.
+Measured on a Tesla T4 (15.6 GB) with the locked `v2.1` protocol below (`results/unified_results_4engines_100obj.csv`, `ddof=1`). Best per column in **bold**.
 
 | Engine | CD ↓ | F@0.1 ↑ | PSNR ↑ | LPIPS ↓ | Latency (s) | Peak VRAM (GB) | Median CD |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| TripoSR | 0.1373 ± 0.0802 | 0.7900 ± 0.2070 | 19.03 ± 2.77 | 0.2334 ± 0.0803 | **3.66 ± 0.25** | **2.32** | 0.1135 |
-| LGM | 0.1279 ± 0.0588 | 0.7960 ± 0.1789 | 17.64 ± 2.35 | 0.2832 ± 0.0761 | 11.69 ± 1.12 | 5.19 | 0.1075 |
-| SPAR3D | 0.1142 ± 0.0528 | 0.8368 ± 0.1588 | 19.17 ± 2.93 | 0.2126 ± 0.0707 | 37.54 ± 0.53 | 9.17 | 0.1028 |
-| TRELLIS | **0.0786 ± 0.0366** | **0.9374 ± 0.1028** | **20.51 ± 2.89** | **0.1849 ± 0.0605** | 20.46 ± 6.78 | 6.65 mean / 10.45 max | **0.0695** |
+| TripoSR | 0.1302 ± 0.0762 | 0.7977 ± 0.2160 | 19.69 ± 3.08 | 0.2156 ± 0.0827 | **3.65 ± 0.30** | **2.32** | 0.1055 |
+| LGM | 0.1432 ± 0.0625 | 0.7563 ± 0.1669 | 18.11 ± 2.68 | 0.2873 ± 0.0741 | 11.13 ± 1.27 | 5.17 | 0.1317 |
+| SPAR3D | 0.1123 ± 0.0582 | 0.8399 ± 0.1670 | 18.88 ± 3.19 | 0.2072 ± 0.0755 | 35.53 ± 0.69 | 10.01 | 0.0984 |
+| TRELLIS | **0.0786 ± 0.0370** | **0.9348 ± 0.1095** | **20.54 ± 3.34** | **0.1734 ± 0.0630** | 26.08 ± 7.60 | 6.52 mean / 8.16 max | **0.0687** |
 
-TRELLIS is best on 73/100 objects by CD and 72/100 by F@0.1 (ties included). SPAR3D is second on every quality metric and produces the most compact meshes (2.16 ± 1.08 MB).
+TRELLIS is best on 70/100 objects by CD and 67 outright (70 including ties) by F@0.1. SPAR3D is second on CD, F@0.1, F@0.2, and LPIPS and produces the most compact OBJ meshes (2.15 ± 1.12 MB).
 
 ## Statistical significance
 
-Two-sided paired Wilcoxon signed-rank tests over the 100 shared objects:
+Two-sided paired Wilcoxon signed-rank tests over the 100 shared `v2.1` objects:
 
-- TRELLIS vs SPAR3D on CD: **p = 3.18 × 10⁻¹²**
-- TRELLIS vs LGM on CD: **p = 5.31 × 10⁻¹⁶**
-- TRELLIS vs TripoSR on CD: **p = 5.64 × 10⁻¹⁴**
-- SPAR3D vs LGM on CD: **p = 1.54 × 10⁻³**
-- LGM vs TripoSR on CD: p = 0.443 — **not significant**, consistent with the 52/48 per-object split; they differ on PSNR (p = 8.39 × 10⁻¹⁰) and LPIPS (p = 1.90 × 10⁻¹⁴)
+- TRELLIS vs SPAR3D on CD: **p = 6.84 × 10⁻¹³**
+- TRELLIS vs LGM on CD: **p = 7.12 × 10⁻¹⁸**
+- TRELLIS vs TripoSR on CD: **p = 5.94 × 10⁻¹⁴**
+- SPAR3D vs LGM on CD: **p = 3.22 × 10⁻⁸**
+- LGM vs TripoSR on CD: p = 3.30 × 10⁻² (paired PSNR **p = 5.08 × 10⁻¹⁴**, LPIPS **p = 1.56 × 10⁻¹⁶**)
 
-95% bootstrap confidence intervals for mean CD (10,000 resamples): TRELLIS [0.0718, 0.0860], SPAR3D [0.1046, 0.1249], LGM [0.1170, 0.1398], TripoSR [0.1227, 0.1535].
+Paired object-bootstrap 95% confidence intervals for mean CD (10,000 resamples, seed 42, `results/bootstrap_cis_4engines.json`): TRELLIS [0.0717, 0.0862], SPAR3D [0.1013, 0.1241], TripoSR [0.1155, 0.1453], LGM [0.1315, 0.1560].
 
 ## Protocol
 
 - **Sampling** — 10,000 surface points per mesh, centroid-centered, normalized to the unit sphere at the 99.5th-percentile radius. Note the two-stage rule: mesh vertices are normalised by **bounding-box centre**, then the points sampled from that mesh are re-normalised by **centroid**. The rendered/exported mesh therefore follows the bounding-box convention while CD/F-score use the centroid convention.
-- **Alignment** — 72 candidate rotations (6 principal axis-up orientations × 12 yaw steps) followed by 5-iteration Kabsch ICP, scored by symmetric mean Chamfer Distance. Both clouds are subsampled to **2,048 points** for the ICP search (seed 0) while the reported metrics use the full 10,000; the subsample size is configurable via `alignment_subsample_points` on `BenchmarkRunner` (default 2048).
-- **Rendering** — one novel view at 65° azimuth / 15° elevation, rendered at 2× and Lanczos-downsampled to 256², under three-point studio lighting (ambient 0.45, key 0.85, fill 0.35, rim 0.25, distance 2.45, yfov 49.1°) with linear-to-sRGB encoding.
+- **Alignment** — Stage A (`use_vis_transform_for_metrics=False`) runs a 72-candidate rotation search (6 principal axis-up orientations × 12 yaw steps) followed by 5-iteration Kabsch ICP, scored by un-halved symmetric mean Chamfer Distance (`mean(d1) + mean(d2)`). Both clouds are subsampled to **2,048 points** for the ICP candidate search (seed 0) while the reported metrics use the full 10,000; the subsample size is configurable via `alignment_subsample_points` on `BenchmarkRunner` (default 2048). Stage B runs a 120-candidate upright-locked search (24 yaw × 5 pitch bases: `0°`, `±15°` around X/Z) with a 0.12 color penalty + 5-iteration Kabsch ICP for rendering and OBJ export.
+- **Rendering** — one novel view at 65° azimuth / 15° elevation, rendered at 2× and Lanczos-downsampled to 256², under three-point studio lighting (ambient 0.45, key 0.85, fill 0.35, rim 0.25, distance 2.45, yfov 49.1°); quantitative `v2.1` metrics keep default `single_gamma=False`, while qualitative tiles use `--single-gamma`.
 - **LGM proxy mesh** — opacity filter α > 0.10, 98th-percentile spatial trim, 3D Gaussian smoothing (k = 7, σ = 1.10), 256³ Marching Cubes at the 48th percentile, floater pruning, and k = 6 opacity-weighted color transfer from core Gaussians (α > 0.35, fallback α > 0.20).
-- **TRELLIS** — 8 + 8 sampling steps (CFG 7.5 / 3.0) with staged CPU–GPU offloading.
+- **TRELLIS** — 12 + 12 sampling steps (CFG 7.5 / 3.0) with staged CPU–GPU offloading.
 - **PSNR** — computed on the 256² novel-view renders. A pixel-perfect match returns the documented cap of **100 dB** rather than infinity, so aggregates stay finite; the cap is recorded in `metadata` per sample.
 
 ## Repository layout
@@ -186,13 +186,14 @@ python scripts/rebuild_figures.py        # --root/--csv/--gso-dir/--out-dir over
 `paper/figures/` are **not versioned**. The canonical, reviewable inputs are
 committed instead:
 
-- `results/unified_results_4engines.csv` — the 400-evaluation results the figures are drawn from.
-- `scripts/rebuild_figures.py` — the generator, pinned to the run directories in `ENGINE_QUAL_DIRS`.
+- `results/unified_results_4engines_100obj.csv` — the 400-evaluation `v2.1` results (`unified_results_4engines.csv` holds the canonical-10 `40`-row subset).
+- `results/mesh_manifest_v21.csv` & `results/bootstrap_cis_4engines.json` — SHA-256 hashes for all 400 `v2.1` OBJs and paired bootstrap 95% CIs (`scripts/build_mesh_manifest_v21.py`, `scripts/bootstrap_cis.py`).
+- `scripts/rebuild_figures.py` — the figure generator, pinned to the run directories in `ENGINE_QUAL_DIRS`.
 
 To identify the exact figure used for a paper revision, record the output of:
 
 ```bash
-sha256sum paper/figures/qualitative_comparison.png paper/figures/gso10_3d_showcase.png
+sha256sum paper/figures/fig2_pareto_2panel.pdf paper/figures/gso_cvpr_showcase_8obj.png
 ```
 
 alongside the `code_sha` of the run in the paper's reproducibility notes. Reviewers
@@ -221,7 +222,7 @@ See [results/README.md](results/README.md) for the canonical CSV/TeX files and t
 }
 ```
 
-This repository is tagged [`v1.0.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v1.0.0). The measurements were produced at code commit `09131e61568d98401e71861bc27fdce6637b2f20`; use that SHA, not the Kaggle kernel version number, when referring to the exact run.
+This repository is tagged [`v1.0.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v1.0.0). Current manuscript numbers come from the `v2.1` 400-evaluation dataset (`results/unified_results_4engines_100obj.csv`, manifest `results/mesh_manifest_v21.csv`). The earlier published `v35` 400-mesh manifest archived in `results/mesh_manifest.csv` was produced at code commit `09131e61568d98401e71861bc27fdce6637b2f20`.
 
 ## License and model terms
 
