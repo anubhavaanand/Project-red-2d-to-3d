@@ -6,6 +6,8 @@
 
 ![Animated ASCII portal scene](assets/ascii-hero.gif)
 
+![Animated ASCII benchmark banner](assets/ascii-benchmark.gif)
+
 A reproducible, ground-truth-referenced benchmark for feed-forward single-image 3D reconstruction. Four representative paradigms are evaluated on Google Scanned Objects (GSO) under one locked protocol, on a single 16 GB NVIDIA Tesla T4: **400 evaluations** (100 objects × 4 engines), **0 failures**.
 
 The benchmark measures geometry (Chamfer Distance, F-Score), appearance (PSNR, LPIPS), cost (latency, peak VRAM), and output topology — then tests the ranking with paired significance tests rather than reporting means alone.
