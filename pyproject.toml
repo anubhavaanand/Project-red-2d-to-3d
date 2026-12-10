@@ -98,7 +98,7 @@ engines = [
 ]
 app = [
     "image-to-3d-benchmark[engines]",
-    "gradio>=4.19,<6.0",
+    "gradio>=6.0,<7.0",
 ]
 api = [
     "image-to-3d-benchmark[engines]",

@@ -462,7 +462,7 @@ def build_ui() -> gr.Blocks:
     # also gets the directory.
     EXAMPLES_DIR.mkdir(exist_ok=True)
 
-    with gr.Blocks(title="Image → 3D Model", theme=gr.themes.Soft()) as demo:
+    with gr.Blocks(title="Image → 3D Model") as demo:
         gr.Markdown(DESCRIPTION)
 
         with gr.Row():
@@ -559,6 +559,7 @@ if __name__ == "__main__":
         status_update_rate=float(os.environ.get("GRADIO_STATUS_RATE", "1.0")),
     )
     app.launch(
+        theme=gr.themes.Soft(),
         server_name=os.environ.get("GRADIO_SERVER_NAME", "127.0.0.1"),
         server_port=int(os.environ.get("PORT", 7860)),
         share=False,  # SECURITY FIX: never auto-create public tunnel

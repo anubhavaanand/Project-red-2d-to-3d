@@ -460,8 +460,8 @@ def _candidate_rotations(n_yaw: int = 12) -> list[np.ndarray]:
 
 def _upright_yaw_rotations(n_yaw: int = 24) -> list[np.ndarray]:
     """
-    Generate upright candidate rotations combining full 360-deg Y-axis yaw search
-    with small camera-elevation pitch adjustments (-15, 0, +15 deg around X/Z)
+    Generate 120 upright candidate rotations combining 24 full 360-deg Y-axis yaw
+    steps with 5 pitch bases (identity plus -15/+15 deg around X and Z axes)
     so slight camera pitch differences between engines and GT are aligned without
     ever flipping an object upside-down or 90-deg sideways.
     """

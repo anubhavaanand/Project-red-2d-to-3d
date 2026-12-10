@@ -8,7 +8,7 @@ Fixes applied from repo_2_lgm.txt & repo_1_triposr.txt audit:
 3. Uses `skimage.measure.marching_cubes` directly on the CPU density grid so vertex
    axes stay strictly `(x, y, z)` (avoiding `torchmcubes`'s `[2, 1, 0]` mirror flip!).
 4. Cleans floating islands via `tm.split(only_watertight=False)` and bakes 3-channel
-   RGB colors from k=4 nearest foreground Gaussians.
+   RGB colors from k=6 nearest core foreground Gaussians.
 """
 
 from __future__ import annotations

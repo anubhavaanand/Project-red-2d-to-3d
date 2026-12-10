@@ -9,15 +9,6 @@ build/
 .venv/
 venv/
 
-# LaTeX build artifacts
-paper/*.aux
-paper/*.bbl
-paper/*.blg
-paper/*.log
-paper/*.out
-paper/*.synctex.gz
-paper/missfont.log
-
 # OS
 .DS_Store
 Thumbs.db
@@ -31,7 +22,13 @@ Thumbs.db
 outputs/
 main.log
 
-# Paper sources live outside the repo (user decision 2026-10-16)
+# Local-only QA handoff (not published)
+docs/QA_VISION_SWEEP_HANDOFF.md
+
+# Paper sources live outside the repo, in the sibling `../paper/` directory,
+# which is its own local-only git repository (user decision 2026-12-09: never
+# commit the manuscript, figures, LaTeX sources or the arxiv tarball here).
+# This rule also covers any LaTeX build artifacts should a paper/ dir appear.
 paper/
 
 # Engine source clones (not part of this repo)
