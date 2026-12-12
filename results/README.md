@@ -22,6 +22,7 @@ Both CSVs come from the same validated 400-evaluation `v2.1` dataset (`kaggle_ru
 ## v2.1 provenance artifacts
 
 - `mesh_manifest_v21.csv` contains all 400 v2.1 meshes, their byte sizes, vertex/face counts, and SHA-256 digests. Its `path` values are relative to the external `staged_v21` run root; raw meshes are not committed.
+- The 400 runs came from **two engine-code revisions, not one**: `3d6df8abba38e91be3e165584ba9eb174b593595` produced the 364 base runs (91 objects x 4 engines), and `6ee7431c85feebc9590d7aba34c58c31c20b1350` produced the 36 Track-A replacement runs (9 objects x 4 engines). Each run tree records its SHA in a `code_sha.txt` file. One revision cannot reproduce all 400 meshes, so both SHAs must be quoted.
 - `bootstrap_cis_4engines.json` contains deterministic paired object-bootstrap 95% intervals (10,000 resamples, seed 42). All engines share each resampled object set.
 
 Rebuild and verify them with:
