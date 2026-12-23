@@ -18,6 +18,12 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Agent / tooling state (local only)
+.claude/
+.mcp.json
+.pytest_cache/
+.ruff_cache/
+
 # Outputs
 outputs/
 main.log
