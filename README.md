@@ -72,6 +72,7 @@ image-to-3d-benchmark/
 ├── README.md
 ├── LICENSE                       # MIT (code only; weights keep their own terms)
 ├── CITATION.cff
+├── SECURITY.md                   # vulnerability reporting policy
 ├── AGENTS.md                     # technical context for contributors/agents
 ├── app.py                        # Gradio demo
 ├── handpicked.txt                # curated 100-object GSO catalog
@@ -232,7 +233,7 @@ See [results/README.md](results/README.md) for the canonical CSV/TeX files and t
 }
 ```
 
-The current release is [`v2.1.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v2.1.0), the `v2.1` 100-object 400-evaluation dataset. The earlier [`v1.0.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v1.0.0) tag is a superseded manuscript snapshot. Current manuscript numbers come from the `v2.1` 400-evaluation dataset (`results/unified_results_4engines_100obj.csv`, manifest `results/mesh_manifest_v21.csv`). The earlier published `v35` 400-mesh manifest archived in `results/mesh_manifest.csv` was produced at code commit `09131e61568d98401e71861bc27fdce6637b2f20`.
+The current release is [`v2.1.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v2.1.0), the `v2.1` 100-object 400-evaluation dataset. The earlier [`v1.0.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v1.0.0) tag is a superseded manuscript snapshot. Current manuscript numbers come from the `v2.1` 400-evaluation dataset (`results/unified_results_4engines_100obj.csv`, manifest `results/mesh_manifest_v21.csv`), produced across two engine-code revisions: `3d6df8abba38e91be3e165584ba9eb174b593595` (364 base runs = 91 objects × 4 engines) and `6ee7431c85feebc9590d7aba34c58c31c20b1350` (36 Track-A replacement runs = 9 objects × 4 engines). The earlier published `v35` 400-mesh manifest archived in `results/mesh_manifest.csv` was produced at code commit `09131e61568d98401e71861bc27fdce6637b2f20`.
 
 ## Contributing
 
@@ -249,6 +250,7 @@ python3 scripts/validate_results.py results/unified_results_4engines_100obj.csv
 
 Engine adapters deliberately deviate from their upstream papers in a few places;
 those deviations are documented in [`AGENTS.md`](AGENTS.md) §4 and are not bugs.
+To report a security issue privately, see [`SECURITY.md`](SECURITY.md).
 
 ## License and model terms
 

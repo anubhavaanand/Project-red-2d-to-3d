@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a bug in the benchmark harness, engine adapters, or evaluation pipeline
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security vulnerabilities, use GitHub's private advisory flow instead of a public issue (see `SECURITY.md`).
+        Deliberate engine-vs-paper deviations are documented in `AGENTS.md` §4.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit SHA or tag
+      placeholder: e.g. v2.1.0 / a3e3dc7
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Evaluation / alignment / metrics
+        - Engine adapter (TripoSR / LGM / SPAR3D / TRELLIS / SF3D)
+        - Dataset / manifest / results CSV
+        - Kaggle notebook / runner
+        - Demo app / FastAPI server
+        - Packaging / CI / docs
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Exact command, environment (Python / torch / GPU), and traceback or output.
+    validations:
+      required: true

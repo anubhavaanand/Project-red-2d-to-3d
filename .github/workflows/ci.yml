@@ -157,7 +157,10 @@ jobs:
           # setuptools is a build backend, not a shipped dependency. The reported
           # advisories (PYSEC-2026-3447, GHSA-xmj3-9gf7-h52w) affect sdist
           # building and Windows wheel installation, neither of which we do.
-          pip-audit --desc --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-xmj3-9gf7-h52w
+          # pillow 13.0.0 CVE-2026-137940 has no upstream fix yet and affects
+          # only PIL.ImageMath divide/modulo on crafted mode-I TIFFs; this repo
+          # does not import or call ImageMath anywhere.
+          pip-audit --desc --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-xmj3-9gf7-h52w --ignore-vuln CVE-2026-137940
 
   import-check:
     runs-on: ubuntu-latest
