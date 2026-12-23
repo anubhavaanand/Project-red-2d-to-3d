@@ -4,12 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "image-to-3d-benchmark"
-version = "0.1.0"
+version = "2.1.0"
 description = "Benchmarking feed-forward single-image 3D reconstruction across paradigms"
+readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Anubhav Anand", email = "anubhavanand354@gmail.com" }]
+
 keywords = [
     "3d-reconstruction",
     "image-to-3d",
@@ -32,6 +34,12 @@ dependencies = [
     # not fail at import time.
     "packaging>=23.2,<26.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/anubhavaanand/Project-red-2d-to-3d"
+Repository = "https://github.com/anubhavaanand/Project-red-2d-to-3d"
+Issues = "https://github.com/anubhavaanand/Project-red-2d-to-3d/issues"
+Changelog = "https://github.com/anubhavaanand/Project-red-2d-to-3d/releases"
 
 [project.optional-dependencies]
 # ---------------------------------------------------------------------------

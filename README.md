@@ -85,11 +85,17 @@ image-to-3d-benchmark/
 │   ├── trellis_only/             # isolated TRELLIS detached Kaggle kernel
 │   └── spar3d_only/              # isolated SPAR3D detached Kaggle kernel
 ├── results/
-│   ├── README.md                 # which files are canonical
-│   ├── unified_results_4engines.csv        # canonical-10 subset (40 rows)
-│   └── unified_results_4engines_100obj.csv # n = 100
+│   ├── README.md                            # which files are canonical
+│   ├── unified_results_4engines.csv         # canonical-10 subset (40 rows)
+│   ├── unified_results_4engines_100obj.csv  # n = 100 (400 evaluations)
+│   ├── mesh_manifest_v21.csv                # SHA-256 for all 400 v2.1 OBJs
+│   └── bootstrap_cis_4engines.json          # paired bootstrap 95% CIs
 ├── scripts/
-│   ├── merge_batches.py          # merge per-engine JSON into the unified CSV/TeX
+│   ├── merge_batches.py            # merge per-engine JSON into the unified CSV/TeX
+│   ├── validate_results.py         # results CSV contract (400 rows, 4 engines)
+│   ├── check_release.py            # release gate (48 checks)
+│   ├── build_mesh_manifest_v21.py  # SHA-256 manifest for the 400 v2.1 OBJs
+│   ├── bootstrap_cis.py            # paired object-bootstrap CIs
 │   └── rebuild_figures.py
 ├── datasets/                     # GSO evaluation manifests
 ├── examples/                     # sample input images
@@ -226,7 +232,23 @@ See [results/README.md](results/README.md) for the canonical CSV/TeX files and t
 }
 ```
 
-This repository is tagged [`v1.0.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v1.0.0). Current manuscript numbers come from the `v2.1` 400-evaluation dataset (`results/unified_results_4engines_100obj.csv`, manifest `results/mesh_manifest_v21.csv`). The earlier published `v35` 400-mesh manifest archived in `results/mesh_manifest.csv` was produced at code commit `09131e61568d98401e71861bc27fdce6637b2f20`.
+The current release is [`v2.1.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v2.1.0), the `v2.1` 100-object 400-evaluation dataset. The earlier [`v1.0.0`](https://github.com/anubhavaanand/Project-red-2d-to-3d/releases/tag/v1.0.0) tag is a superseded manuscript snapshot. Current manuscript numbers come from the `v2.1` 400-evaluation dataset (`results/unified_results_4engines_100obj.csv`, manifest `results/mesh_manifest_v21.csv`). The earlier published `v35` 400-mesh manifest archived in `results/mesh_manifest.csv` was produced at code commit `09131e61568d98401e71861bc27fdce6637b2f20`.
+
+## Contributing
+
+Bug reports, protocol questions and reproduction issues are welcome via
+[GitHub Issues](https://github.com/anubhavaanand/Project-red-2d-to-3d/issues).
+Before opening a PR, run the local gates from the repository root:
+
+```bash
+python3 -m pytest tests/ -q
+ruff check src/ tests/ scripts/
+ruff format --check src/ tests/ scripts/
+python3 scripts/validate_results.py results/unified_results_4engines_100obj.csv
+```
+
+Engine adapters deliberately deviate from their upstream papers in a few places;
+those deviations are documented in [`AGENTS.md`](AGENTS.md) §4 and are not bugs.
 
 ## License and model terms
 
